@@ -4,9 +4,9 @@ import { UNITS, formatLength, otherSystem, parseLength, spoken } from './units.j
 import { TOOLS, toolById, isOpen, results, shotGuide, diagramSvg } from './tools.js';
 import { settings, pairings, history, recent, askToKeepData } from './store.js';
 import { csv, fileName, headline, details, valueText } from './export.js';
-import { Cloud, INVENTORY_URL } from './cloud.js';
+import { Cloud, SHEET_URL, loadGoogle } from './cloud.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = () => { const s = settings.get(); return { unit: s.unit, decimals: s.decimals, fraction: s.fraction }; };
@@ -600,18 +600,18 @@ $('install').addEventListener('click', async () => { if (!installPrompt) return;
 const syncState = { running: false, again: false, timer: 0, last: 0, error: '' };
 
 function syncSoon(ms = 1500) {
-  if (!cloud.signedIn) return;
+  if (!cloud.signedIn || cloud.needsReconnect) return;
   clearTimeout(syncState.timer);
   syncState.timer = setTimeout(syncNow, ms);
 }
 
 async function syncNow({ quiet = true } = {}) {
-  if (!cloud.signedIn) return;
+  if (!cloud.signedIn || (quiet && cloud.needsReconnect)) { renderCloud(); return; }
   if (syncState.running) { syncState.again = true; return; }
   syncState.running = true;
   renderCloud();
   try {
-    const r = await cloud.sync(history);
+    const r = await cloud.sync(history, { interactive: !quiet });
     syncState.last = Date.now(); syncState.error = '';
     if (!quiet) toast(r.received || r.removed || r.sent ? `Synced: ${r.sent} sent, ${r.received} new, ${r.removed} removed.` : 'Up to date.');
     else if (r.received) toast(`${r.received} new ${r.received === 1 ? 'measurement' : 'measurements'} from your projects.`);
@@ -629,29 +629,28 @@ async function syncNow({ quiet = true } = {}) {
 function renderCloud() {
   $('c-out').hidden = cloud.signedIn;
   $('c-in').hidden = !cloud.signedIn;
-  $('c-inv').href = INVENTORY_URL;
+  $('c-sheet').href = SHEET_URL;
   if (!cloud.signedIn) return;
-  $('c-who').textContent = cloud.email || 'your Inventory account';
+  $('c-who').textContent = cloud.email || 'your Google account';
   const waiting = history.list().filter((e) => e.project && (!e.shared || e.dirty)).length + cloud.pendingDeletes().length;
   $('c-status').textContent = syncState.running ? 'Syncing…'
+    : cloud.needsReconnect ? 'Your Google sign-in needs renewing. Tap Sync now to keep sharing.'
     : syncState.error ? `Last try didn't work: ${syncState.error}`
     : [syncState.last ? `Synced ${when(syncState.last)}.` : 'Not synced yet.', waiting ? `${waiting} waiting to send.` : ''].filter(Boolean).join(' ');
   $('c-sync').disabled = syncState.running;
 }
 
-$('c-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  $('c-signin').disabled = true;
+$('c-google').addEventListener('click', async () => {
+  $('c-google').disabled = true;
   try {
-    const who = await cloud.signIn($('c-email').value, $('c-password').value);
-    $('c-password').value = '';
+    const who = await cloud.signIn();
     toast(`Signed in as ${who}.`);
     renderCloud(); renderProjects();
     await syncNow();
   } catch (err) {
     toast(err.message || String(err), 5000);
   } finally {
-    $('c-signin').disabled = false;
+    $('c-google').disabled = false;
   }
 });
 $('c-sync').addEventListener('click', () => syncNow({ quiet: false }));
@@ -682,6 +681,7 @@ function start() {
   askToKeepData();
   tryRemembered();
   renderCloud();
+  loadGoogle().catch(() => {});
   syncSoon(500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

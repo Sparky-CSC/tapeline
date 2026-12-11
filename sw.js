@@ -1,6 +1,6 @@
 // Tapeline offline helper: always try the network first so the page stays current, and fall back to
 // the last copy when there's no signal. Readings never pass through here, and shared-project requests go straight to the shop database.
-const CACHE = 'tapeline-v2';
+const CACHE = 'tapeline-v3';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {

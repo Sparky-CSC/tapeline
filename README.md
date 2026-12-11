@@ -36,18 +36,21 @@ tools and look through history.
 
 ## Shared projects
 
-Sign in under **Settings → Shared projects** with your Inventory account (the shop's Inventory app at
-https://sparky-csc.github.io/Inventory/). Only people invited in Inventory have an account, and
-accounts are set up and reset there.
+Sign in under **Settings → Shared projects** with Google, the same way as the shop's To-Do List
+(it uses the To-Do List's Google sign-in, so people who already allowed that aren't asked again).
+The measurements live in a Google Sheet, "Tapeline shared measurements", on the Measurements tab.
+Anyone the sheet is shared with as an editor can sign in and share; nobody else can read it.
 
 While you're signed in, every measurement that has a project is shared with everyone else who signs
 in, so one person can measure and another can build from the numbers later. History shows who took
 each one. Measurements with no project stay on that device only. Readings taken while signed out, or
-offline, go out the next time the app syncs.
+offline, go out the next time the app syncs. Google's permission lasts about an hour; after that the
+app asks you to tap **Sync now** to renew it.
 
-The measurements are kept in Inventory's database as records of type `TapelineEntry`, so no database
-changes were needed and Inventory's Drive backup includes them. Deleting a shared measurement deletes
-it for everyone.
+The first columns of each row are there for people reading the sheet. The last column holds the
+measurement itself, and that is what the app reads back, so edit measurements in the app, not the
+sheet. Deleting a shared measurement deletes it for everyone. Signing out never revokes the Google
+permission, because that would sign you out of the To-Do List too.
 
 ## Pairing links
 

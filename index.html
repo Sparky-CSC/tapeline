@@ -126,13 +126,9 @@
     <div class="card">
       <h2>Shared projects</h2>
       <div id="c-out">
-        <p class="muted">Sign in with your Inventory account to share measurements by project, so one person can measure and another can build from them later. Measurements with no project stay on this device.</p>
-        <form id="c-form" class="row wrap">
-          <label class="grow">Email <input id="c-email" type="email" autocomplete="username" required></label>
-          <label class="grow">Password <input id="c-password" type="password" autocomplete="current-password" required></label>
-          <button id="c-signin" class="btn go" type="submit">Sign in</button>
-        </form>
-        <p class="muted small">No account? Ask for an invite to Inventory, then set up your account at <a id="c-inv" href="https://sparky-csc.github.io/Inventory/" target="_blank" rel="noopener">Inventory</a>. Forgot your password? Reset it there too.</p>
+        <p class="muted">Sign in with Google, like the To-Do List, to share measurements by project, so one person can measure and another can build from them later. Measurements with no project stay on this device.</p>
+        <button id="c-google" class="btn go" type="button">Sign in with Google</button>
+        <p class="muted small">Your Google account needs access to the <a id="c-sheet" href="#" target="_blank" rel="noopener">shared measurements sheet</a>. If it says you can't open it, ask the shop's technical director to share it with you.</p>
       </div>
       <div id="c-in" hidden>
         <p>Signed in as <strong id="c-who"></strong></p>
@@ -141,7 +137,7 @@
           <button id="c-sync" class="btn" type="button">Sync now</button>
           <button id="c-signout" class="btn" type="button">Sign out</button>
         </div>
-        <p class="muted small">On a shared computer or tablet, sign out when you're done.</p>
+        <p class="muted small">On a shared computer or tablet, sign out when you're done. Signing out here doesn't sign you out of Google.</p>
       </div>
     </div>
     <div class="card">
