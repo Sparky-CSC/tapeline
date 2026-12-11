@@ -1,0 +1,16 @@
+{
+  "name": "Tapeline",
+  "short_name": "Tapeline",
+  "description": "Laser tape measure for the shop: live readings, measuring tools with diagrams, history and CSV export.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e8ecef",
+  "theme_color": "#26292c",
+  "icons": [
+    { "src": "icons/tapeline-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/tapeline-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/tapeline-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/tapeline.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
