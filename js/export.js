@@ -35,12 +35,12 @@ export const fileName = (d = new Date()) => `Tapeline-${d.getFullYear()}-${pad(d
 const cell = (s) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 export function csv(entries, fmt) {
-  const rows = ['Date,Project,Label,Tool,Result,Details,Shots (mm),Typed,Measure,Note'];
+  const rows = ['Date,Project,Label,Tool,Result,Details,Shots (mm),Typed,Measure,Note,Taken by'];
   for (const e of entries) {
     const tool = toolById(e.tool);
     rows.push([
       stamp(e.at), e.project || '', e.label || '', tool?.title ?? e.tool, headline(e, fmt), details(e, fmt),
-      e.inputs.map((v) => Math.round(v)).join(' '), (e.typed || []).some(Boolean) ? 'yes' : '', e.device || '', e.note || '',
+      e.inputs.map((v) => Math.round(v)).join(' '), (e.typed || []).some(Boolean) ? 'yes' : '', e.device || '', e.note || '', e.by || '',
     ].map((v) => cell(String(v))).join(','));
   }
   return rows.join('\n') + '\n';

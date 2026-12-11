@@ -4,8 +4,9 @@ import { UNITS, formatLength, otherSystem, parseLength, spoken } from './units.j
 import { TOOLS, toolById, isOpen, results, shotGuide, diagramSvg } from './tools.js';
 import { settings, pairings, history, recent, askToKeepData } from './store.js';
 import { csv, fileName, headline, details, valueText } from './export.js';
+import { Cloud, INVENTORY_URL } from './cloud.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = () => { const s = settings.get(); return { unit: s.unit, decimals: s.decimals, fraction: s.fraction }; };
@@ -13,6 +14,7 @@ const isImperial = (unit) => UNITS.find((u) => u.id === unit)?.imperial ?? true;
 
 const log = new PacketLog();
 const laser = new Laser(pairings, log);
+const cloud = new Cloud();
 let tab = 'measure';
 let deviceName = '';
 let wakeLock = null;
@@ -77,7 +79,8 @@ function showTab(name) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const t of ['measure', 'tools', 'history', 'settings']) $(`tab-${t}`).hidden = t !== name;
   if (name === 'history') renderHistory();
-  if (name === 'settings') renderSettings();
+  if (name === 'settings') { renderSettings(); renderCloud(); }
+  if (name === 'history') syncSoon(200);
   if (name === 'tools') renderTool();
   window.scrollTo(0, 0);
 }
@@ -237,7 +240,7 @@ function onReading(mm, { device = '', typed = false } = {}) {
   showReading(mm, typed ? 'Typed' : device);
   if (tab === 'tools' && bench.tool) { benchAdd(mm, typed); return; }
   recent.add({ mm, at: Date.now(), device, typed });
-  if (s.autoSave) history.add({ tool: 'DISTANCE', inputs: [mm], typed: [typed], project: s.currentProject, device });
+  if (s.autoSave) { history.add({ tool: 'DISTANCE', inputs: [mm], typed: [typed], project: s.currentProject, device }); if (s.currentProject) syncSoon(); }
   renderRecent();
 }
 
@@ -273,8 +276,12 @@ $('type-form').addEventListener('submit', (e) => {
 
 function renderProjects() {
   $('projects').innerHTML = history.projects().map((p) => `<option value="${esc(p)}">`).join('');
+  const p = settings.get().currentProject;
+  $('project-share').textContent = !p ? 'Readings stay on this device. Pick a project to share them.'
+    : cloud.signedIn ? `Readings are shared with everyone on ${p}.`
+    : 'Readings stay on this device. Sign in under Settings to share this project.';
 }
-$('project').addEventListener('change', () => { settings.set({ currentProject: $('project').value.trim() }); });
+$('project').addEventListener('change', () => { settings.set({ currentProject: $('project').value.trim() }); renderProjects(); });
 
 // ---------- tools ----------
 
@@ -355,7 +362,8 @@ $('tool-save').addEventListener('click', () => {
     tool: bench.tool.id, inputs: [...bench.inputs], typed: [...bench.typed],
     label: $('tool-label').value.trim(), note: $('tool-note').value.trim(), project: s.currentProject, device: deviceName,
   });
-  toast('Saved to history.');
+  toast(s.currentProject && cloud.signedIn ? `Saved to ${s.currentProject}.` : 'Saved to history.');
+  if (s.currentProject) syncSoon();
   bench.inputs = []; bench.typed = []; bench.retake = null;
   $('tool-label').value = ''; $('tool-note').value = '';
   renderTool();
@@ -393,7 +401,7 @@ function renderHistory() {
     const tool = toolById(e.tool);
     const title = e.label || tool?.title || e.tool;
     const det = details(e, f);
-    const meta = [when(e.at), e.project, e.device, (e.typed || []).some(Boolean) ? 'typed' : ''].filter(Boolean).join(' · ');
+    const meta = [when(e.at), e.project, e.by ? `by ${e.by}` : '', e.device, (e.typed || []).some(Boolean) ? 'typed' : '', e.project && cloud.signedIn && (!e.shared || e.dirty) ? 'not sent yet' : ''].filter(Boolean).join(' · ');
     return `<li data-id="${e.id}" class="${sel.ids.has(e.id) ? 'sel' : ''}">
       ${sel.on ? `<input type="checkbox" data-check="${e.id}"${sel.ids.has(e.id) ? ' checked' : ''} aria-label="Select ${esc(title)}">` : ''}
       <div class="grow">
@@ -412,7 +420,7 @@ function renderHistory() {
   }));
   $('h-list').querySelectorAll('[data-star]').forEach((b) => b.addEventListener('click', () => {
     const e = history.list().find((x) => x.id === b.dataset.star);
-    history.update(b.dataset.star, { starred: !e?.starred }); renderHistory();
+    history.update(b.dataset.star, { starred: !e?.starred, dirty: !!e?.shared }); renderHistory(); syncSoon();
   }));
   $('h-list').querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editEntry(b.dataset.edit)));
 }
@@ -431,8 +439,15 @@ async function editEntry(id) {
     ok: 'Save',
   });
   if (!r) return;
-  history.update(id, { label: r.label.trim(), note: r.note.trim(), project: r.project.trim() });
-  renderProjects(); renderHistory();
+  const project = r.project.trim();
+  if (e.shared && !project) {
+    // Taken out of its project: it leaves the shared list and stays on this device.
+    cloud.markDeleted([id]);
+    history.update(id, { label: r.label.trim(), note: r.note.trim(), project, shared: false, dirty: false, by: '' });
+  } else {
+    history.update(id, { label: r.label.trim(), note: r.note.trim(), project, dirty: !!e.shared });
+  }
+  renderProjects(); renderHistory(); syncSoon();
 }
 
 $('h-search').addEventListener('input', renderHistory);
@@ -455,9 +470,13 @@ $('h-export').addEventListener('click', () => {
 $('h-export-all').addEventListener('click', () => download(fileName(), csv(history.list(), fmt())));
 $('h-delete').addEventListener('click', async () => {
   const n = sel.ids.size;
-  const ok = await ask({ title: `Delete ${n} ${n === 1 ? 'measurement' : 'measurements'}?`, text: "This can't be undone. Export them first if you might need them.", ok: 'Delete', danger: true });
+  const sharedIds = history.list().filter((e) => sel.ids.has(e.id) && e.shared).map((e) => e.id);
+  const shareNote = sharedIds.length ? ` ${sharedIds.length === n ? 'They are' : `${sharedIds.length} of them are`} shared, so they'll be deleted for everyone on the project.` : '';
+  const ok = await ask({ title: `Delete ${n} ${n === 1 ? 'measurement' : 'measurements'}?`, text: `This can't be undone. Export them first if you might need them.${shareNote}`, ok: 'Delete', danger: true });
   if (!ok) return;
+  if (sharedIds.length) cloud.markDeleted(sharedIds);
   history.remove([...sel.ids]);
+  syncSoon();
   sel.ids.clear(); sel.on = false;
   toast(`Deleted ${n}.`);
   renderProjects(); renderHistory();
@@ -576,6 +595,77 @@ let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('install').hidden = false; });
 $('install').addEventListener('click', async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $('install').hidden = true; });
 
+// ---------- shared projects ----------
+
+const syncState = { running: false, again: false, timer: 0, last: 0, error: '' };
+
+function syncSoon(ms = 1500) {
+  if (!cloud.signedIn) return;
+  clearTimeout(syncState.timer);
+  syncState.timer = setTimeout(syncNow, ms);
+}
+
+async function syncNow({ quiet = true } = {}) {
+  if (!cloud.signedIn) return;
+  if (syncState.running) { syncState.again = true; return; }
+  syncState.running = true;
+  renderCloud();
+  try {
+    const r = await cloud.sync(history);
+    syncState.last = Date.now(); syncState.error = '';
+    if (!quiet) toast(r.received || r.removed || r.sent ? `Synced: ${r.sent} sent, ${r.received} new, ${r.removed} removed.` : 'Up to date.');
+    else if (r.received) toast(`${r.received} new ${r.received === 1 ? 'measurement' : 'measurements'} from your projects.`);
+  } catch (e) {
+    syncState.error = e.message || String(e);
+    if (!quiet || !cloud.signedIn) toast(syncState.error, 5000);
+  } finally {
+    syncState.running = false;
+    renderCloud(); renderProjects();
+    if (tab === 'history') renderHistory();
+    if (syncState.again) { syncState.again = false; syncSoon(500); }
+  }
+}
+
+function renderCloud() {
+  $('c-out').hidden = cloud.signedIn;
+  $('c-in').hidden = !cloud.signedIn;
+  $('c-inv').href = INVENTORY_URL;
+  if (!cloud.signedIn) return;
+  $('c-who').textContent = cloud.email || 'your Inventory account';
+  const waiting = history.list().filter((e) => e.project && (!e.shared || e.dirty)).length + cloud.pendingDeletes().length;
+  $('c-status').textContent = syncState.running ? 'Syncing…'
+    : syncState.error ? `Last try didn't work: ${syncState.error}`
+    : [syncState.last ? `Synced ${when(syncState.last)}.` : 'Not synced yet.', waiting ? `${waiting} waiting to send.` : ''].filter(Boolean).join(' ');
+  $('c-sync').disabled = syncState.running;
+}
+
+$('c-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('c-signin').disabled = true;
+  try {
+    const who = await cloud.signIn($('c-email').value, $('c-password').value);
+    $('c-password').value = '';
+    toast(`Signed in as ${who}.`);
+    renderCloud(); renderProjects();
+    await syncNow();
+  } catch (err) {
+    toast(err.message || String(err), 5000);
+  } finally {
+    $('c-signin').disabled = false;
+  }
+});
+$('c-sync').addEventListener('click', () => syncNow({ quiet: false }));
+$('c-signout').addEventListener('click', async () => {
+  const waiting = history.list().filter((e) => e.project && (!e.shared || e.dirty)).length;
+  if (waiting && !(await ask({ title: 'Sign out?', text: `${waiting} ${waiting === 1 ? 'measurement hasn’t' : 'measurements haven’t'} been sent yet. They stay on this device and go out the next time someone signs in here.`, ok: 'Sign out' }))) return;
+  await cloud.signOut();
+  toast('Signed out.');
+  renderCloud(); renderProjects();
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSoon(300); });
+window.addEventListener('online', () => syncSoon(300));
+setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60_000);
+
 // ---------- start ----------
 
 function start() {
@@ -591,6 +681,8 @@ function start() {
   window.addEventListener('hashchange', checkPairingLink);
   askToKeepData();
   tryRemembered();
+  renderCloud();
+  syncSoon(500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 

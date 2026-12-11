@@ -3,8 +3,8 @@
 A web version of the Tapeline Android app for the Xiaojiang / HOTO laser measure (model QWCJY001,
 advertises as `XIAOJIANG.CC_xxxx`). Open it at **https://sparky-csc.github.io/tapeline/**.
 
-It talks to the measure straight from the browser over Bluetooth. No account, no server: pairings,
-readings and history stay in that browser.
+It talks to the measure straight from the browser over Bluetooth. No account is needed: pairings,
+readings and history stay in that browser, unless you sign in to share project measurements.
 
 ## Where it works
 
@@ -33,6 +33,21 @@ tools and look through history.
 - Speak readings, vibrate, keep the screen on.
 - Bluetooth log with every packet, decrypted where possible, plus a box for custom commands.
 - Works offline after the first visit and can be added to the home screen.
+
+## Shared projects
+
+Sign in under **Settings → Shared projects** with your Inventory account (the shop's Inventory app at
+https://sparky-csc.github.io/Inventory/). Only people invited in Inventory have an account, and
+accounts are set up and reset there.
+
+While you're signed in, every measurement that has a project is shared with everyone else who signs
+in, so one person can measure and another can build from the numbers later. History shows who took
+each one. Measurements with no project stay on that device only. Readings taken while signed out, or
+offline, go out the next time the app syncs.
+
+The measurements are kept in Inventory's database as records of type `TapelineEntry`, so no database
+changes were needed and Inventory's Drive backup includes them. Deleting a shared measurement deletes
+it for everyone.
 
 ## Pairing links
 

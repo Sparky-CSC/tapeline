@@ -47,6 +47,7 @@
         <input id="project" list="projects" autocomplete="off" placeholder="None">
         <datalist id="projects"></datalist>
       </label>
+      <p id="project-share" class="muted small"></p>
     </div>
     <div class="card">
       <div class="row between">
@@ -123,6 +124,27 @@
   <!-- Settings -->
   <section id="tab-settings" class="tab" hidden aria-labelledby="t-settings">
     <div class="card">
+      <h2>Shared projects</h2>
+      <div id="c-out">
+        <p class="muted">Sign in with your Inventory account to share measurements by project, so one person can measure and another can build from them later. Measurements with no project stay on this device.</p>
+        <form id="c-form" class="row wrap">
+          <label class="grow">Email <input id="c-email" type="email" autocomplete="username" required></label>
+          <label class="grow">Password <input id="c-password" type="password" autocomplete="current-password" required></label>
+          <button id="c-signin" class="btn go" type="submit">Sign in</button>
+        </form>
+        <p class="muted small">No account? Ask for an invite to Inventory, then set up your account at <a id="c-inv" href="https://sparky-csc.github.io/Inventory/" target="_blank" rel="noopener">Inventory</a>. Forgot your password? Reset it there too.</p>
+      </div>
+      <div id="c-in" hidden>
+        <p>Signed in as <strong id="c-who"></strong></p>
+        <p id="c-status" class="muted small"></p>
+        <div class="row wrap">
+          <button id="c-sync" class="btn" type="button">Sync now</button>
+          <button id="c-signout" class="btn" type="button">Sign out</button>
+        </div>
+        <p class="muted small">On a shared computer or tablet, sign out when you're done.</p>
+      </div>
+    </div>
+    <div class="card">
       <h2>Units</h2>
       <div class="row wrap">
         <label>Show lengths in <select id="s-unit"></select></label>
@@ -171,7 +193,7 @@
     </div>
     <div class="card">
       <h2>Keep this app</h2>
-      <p class="muted">Your readings live only in this browser. Export them as CSV now and then.</p>
+      <p class="muted">Measurements without a project live only in this browser. Export them as CSV now and then.</p>
       <button id="install" class="btn" type="button" hidden>Add Tapeline to your home screen</button>
       <p class="muted small">Tapeline web <span id="version"></span> · <a href="https://github.com/Sparky-CSC/tapeline">Source</a> · Uses <a href="https://github.com/Sparky-CSC/tapeline/blob/main/THIRD_PARTY.md">open source code</a></p>
     </div>
