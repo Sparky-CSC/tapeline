@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tapeline</title>
+<meta name="description" content="Laser tape measure for the shop: live readings, measuring tools with diagrams, history and CSV export.">
+<meta name="theme-color" content="#26292c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/tapeline.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/tapeline-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Tapeline</h1>
+    <button id="conn" class="pill" type="button" aria-live="polite">Connect</button>
+  </div>
+  <p id="conn-detail" class="sub" role="status"></p>
+</header>
+
+<section id="unsupported" class="notice" hidden>
+  <p><strong>This browser can't talk to the laser measure.</strong> Tapeline needs Chrome or Edge on Android, Windows, Mac, Linux or a Chromebook. On iPhone and iPad, Apple doesn't allow it in any browser.</p>
+  <p>You can still type lengths, use the tools and look through your history.</p>
+</section>
+
+<section id="pair-offer" class="notice" hidden></section>
+
+<main>
+  <!-- Measure -->
+  <section id="tab-measure" class="tab" aria-labelledby="t-measure">
+    <div class="card reading-card">
+      <div id="reading" class="reading">--</div>
+      <div id="reading-2" class="reading-2"></div>
+      <div id="reading-meta" class="meta"></div>
+    </div>
+    <form id="type-form" class="card row">
+      <label class="grow">Type a length
+        <input id="type-input" inputmode="decimal" autocomplete="off" placeholder="6' 9 1/4&quot;">
+      </label>
+      <button class="btn" type="submit">Add</button>
+    </form>
+    <div class="card">
+      <label>Project
+        <input id="project" list="projects" autocomplete="off" placeholder="None">
+        <datalist id="projects"></datalist>
+      </label>
+    </div>
+    <div class="card">
+      <div class="row between">
+        <h2>Recent</h2>
+        <button id="recent-clear" class="btn small" type="button">Clear</button>
+      </div>
+      <ol id="recent" class="list"></ol>
+      <p id="recent-empty" class="muted">Readings show up here. Press the button on the measure to take one.</p>
+    </div>
+  </section>
+
+  <!-- Tools -->
+  <section id="tab-tools" class="tab" hidden aria-labelledby="t-tools">
+    <div id="tool-picker" class="tool-grid"></div>
+    <div id="tool-view" hidden>
+      <div class="card">
+        <div class="row between">
+          <button id="tool-back" class="btn small" type="button">All tools</button>
+          <h2 id="tool-title"></h2>
+        </div>
+        <div id="tool-diagram"></div>
+        <p id="tool-guide" class="guide"></p>
+      </div>
+      <div class="card">
+        <ol id="tool-slots" class="slots"></ol>
+        <form id="tool-type" class="row">
+          <label class="grow"><span id="tool-type-label">Type the next shot</span>
+            <input id="tool-type-input" inputmode="decimal" autocomplete="off">
+          </label>
+          <button class="btn" type="submit">Add</button>
+        </form>
+      </div>
+      <div class="card">
+        <div id="tool-results" class="results"></div>
+        <div class="row wrap">
+          <label class="grow">Label <input id="tool-label" autocomplete="off" placeholder="Stage left flat"></label>
+          <label class="grow">Note <input id="tool-note" autocomplete="off"></label>
+        </div>
+        <div class="row wrap">
+          <button id="tool-save" class="btn go" type="button">Save to history</button>
+          <button id="tool-clear" class="btn" type="button">Start over</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- History -->
+  <section id="tab-history" class="tab" hidden aria-labelledby="t-history">
+    <div class="card">
+      <div class="row wrap">
+        <label class="grow">Search <input id="h-search" type="search" autocomplete="off"></label>
+        <label>Project
+          <select id="h-project"><option value="">All</option></select>
+        </label>
+      </div>
+      <div class="row wrap" id="h-normal">
+        <button id="h-select" class="btn" type="button">Select</button>
+        <button id="h-export-all" class="btn" type="button">Export all as CSV</button>
+      </div>
+      <div class="row wrap" id="h-selecting" hidden>
+        <span id="h-count" class="count"></span>
+        <button id="h-all" class="btn small" type="button">Select all</button>
+        <button id="h-old" class="btn small" type="button">Older than 30 days</button>
+        <button id="h-none" class="btn small" type="button">Select none</button>
+        <button id="h-export" class="btn small" type="button">Export</button>
+        <button id="h-delete" class="btn small danger" type="button">Delete</button>
+        <button id="h-done" class="btn small" type="button">Done</button>
+      </div>
+    </div>
+    <ol id="h-list" class="list history"></ol>
+    <p id="h-empty" class="muted card">Nothing saved yet.</p>
+  </section>
+
+  <!-- Settings -->
+  <section id="tab-settings" class="tab" hidden aria-labelledby="t-settings">
+    <div class="card">
+      <h2>Units</h2>
+      <div class="row wrap">
+        <label>Show lengths in <select id="s-unit"></select></label>
+        <label id="s-fraction-wrap">Round to <select id="s-fraction">
+          <option value="2">1/2"</option><option value="4">1/4"</option><option value="8">1/8"</option>
+          <option value="16">1/16"</option><option value="32">1/32"</option><option value="64">1/64"</option>
+        </select></label>
+        <label id="s-decimals-wrap">Decimals <select id="s-decimals">
+          <option>0</option><option>1</option><option>2</option><option>3</option><option>4</option>
+        </select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="s-second"> Also show the other system (metric or feet)</label>
+    </div>
+    <div class="card">
+      <h2>Readings</h2>
+      <label class="check"><input type="checkbox" id="s-autosave"> Save each reading to history</label>
+      <label class="check"><input type="checkbox" id="s-speak"> Read each reading out loud</label>
+      <label class="check"><input type="checkbox" id="s-vibrate"> Vibrate on each reading</label>
+      <label class="check"><input type="checkbox" id="s-awake"> Keep the screen on while connected</label>
+    </div>
+    <div class="card">
+      <h2>On the measure</h2>
+      <p class="muted" id="dev-hint">Connect to change these.</p>
+      <div class="row wrap">
+        <label>Measure from
+          <select id="d-ref" disabled><option value="0">Rear edge</option><option value="1">Front edge</option></select>
+        </label>
+        <label>Its screen shows
+          <select id="d-unit" disabled><option value="0">Metres</option><option value="1">Feet</option></select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="s-syncunit"> Match its screen to my units here</label>
+    </div>
+    <div class="card">
+      <h2>Your measures</h2>
+      <ul id="pairings" class="list"></ul>
+      <p id="pairings-empty" class="muted">No measures yet.</p>
+      <div class="row wrap">
+        <button id="pair-new" class="btn" type="button">Pair a measure</button>
+        <button id="pair-paste" class="btn" type="button">Add a pairing code</button>
+      </div>
+      <details>
+        <summary>Using the same measure as the Tapeline app</summary>
+        <p>A measure remembers only one phone or browser at a time. Pairing it here would sign out the Tapeline app. Instead, in the Tapeline app open <strong>Settings</strong>, then <strong>Your measures</strong>, and tap <strong>Copy for web app</strong>. Open that link in Chrome, or paste it here with <strong>Add a pairing code</strong>. Both can then use the measure, one at a time.</p>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Keep this app</h2>
+      <p class="muted">Your readings live only in this browser. Export them as CSV now and then.</p>
+      <button id="install" class="btn" type="button" hidden>Add Tapeline to your home screen</button>
+      <p class="muted small">Tapeline web <span id="version"></span> · <a href="https://github.com/Sparky-CSC/tapeline">Source</a> · Uses <a href="https://github.com/Sparky-CSC/tapeline/blob/main/THIRD_PARTY.md">open source code</a></p>
+    </div>
+    <details class="card">
+      <summary>Bluetooth log</summary>
+      <div class="row wrap">
+        <button id="log-copy" class="btn small" type="button">Copy log</button>
+        <button id="log-clear" class="btn small" type="button">Clear</button>
+        <button id="log-any" class="btn small" type="button">Connect, showing every device</button>
+      </div>
+      <form id="custom" class="row wrap">
+        <label>Method (hex) <input id="c-method" value="01" size="4" autocomplete="off"></label>
+        <label class="grow">Body (hex) <input id="c-body" value="02 01 00" autocomplete="off"></label>
+        <button class="btn small" type="submit">Send</button>
+      </form>
+      <pre id="log" class="log"></pre>
+    </details>
+  </section>
+</main>
+
+<nav class="tabs" role="tablist">
+  <button id="t-measure" role="tab" data-tab="measure" aria-selected="true">Measure</button>
+  <button id="t-tools" role="tab" data-tab="tools" aria-selected="false">Tools</button>
+  <button id="t-history" role="tab" data-tab="history" aria-selected="false">History</button>
+  <button id="t-settings" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+</nav>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlg-form">
+    <h2 id="dlg-title"></h2>
+    <div id="dlg-body"></div>
+    <div class="row end">
+      <button value="cancel" class="btn" id="dlg-cancel">Cancel</button>
+      <button value="ok" class="btn go" id="dlg-ok">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
