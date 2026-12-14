@@ -97,6 +97,11 @@
 
   <!-- History -->
   <section id="tab-history" class="tab" hidden aria-labelledby="t-history">
+    <div class="seg" role="group" aria-label="Show">
+      <button id="hv-m" type="button" aria-pressed="true">Measurements</button>
+      <button id="hv-p" type="button" aria-pressed="false">Photos</button>
+    </div>
+    <div id="h-measure" class="tab">
     <div class="card">
       <div class="row wrap">
         <label class="grow">Search <input id="h-search" type="search" autocomplete="off"></label>
@@ -122,6 +127,56 @@
     </div>
     <ol id="h-list" class="list history"></ol>
     <p id="h-empty" class="muted card">Nothing saved yet.</p>
+    </div>
+
+    <div id="h-photos" class="tab" hidden>
+      <div id="ph-list-wrap" class="tab">
+        <div class="card">
+          <div class="row wrap">
+            <label class="btn go file-btn">Take or choose a photo<input id="ph-file" type="file" accept="image/*"></label>
+            <button id="ph-live" class="btn" type="button">Live camera</button>
+          </div>
+          <p class="muted small">Draw lines on a photo and fill them with readings from the measure. Or use the live camera, which pins each reading where the laser dot is. Photos stay on this device; their readings also go in History.</p>
+        </div>
+        <ol id="ph-list" class="list photo-list"></ol>
+        <p id="ph-empty" class="muted card">No photos yet.</p>
+      </div>
+      <div id="ph-edit" class="tab" hidden>
+        <div class="card">
+          <div class="row between">
+            <button id="pe-back" class="btn small" type="button">All photos</button>
+            <h2 id="pe-title" class="ellipsis"></h2>
+          </div>
+          <div id="pe-stage" class="photo-stage"><canvas id="pe-canvas" aria-label="Photo with measurements. Drag across it to draw a line."></canvas></div>
+          <p id="pe-guide" class="guide" role="status"></p>
+          <div id="pe-chips" class="chips"></div>
+          <div id="pe-tools" class="row wrap" hidden>
+            <button id="pe-label" class="btn small" type="button">Label</button>
+            <button id="pe-type" class="btn small" type="button">Type length</button>
+            <button id="pe-retake" class="btn small" type="button">Retake</button>
+            <button id="pe-del" class="btn small danger" type="button">Delete</button>
+            <button id="pe-done" class="btn small" type="button">Done</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>On this photo</h2>
+          <ol id="pe-marks" class="list marks"></ol>
+          <p id="pe-marks-empty" class="muted">Nothing yet.</p>
+        </div>
+        <div class="card">
+          <div class="row wrap">
+            <label class="grow">Title <input id="pe-name" autocomplete="off"></label>
+            <label class="grow">Project <input id="pe-project" list="projects" autocomplete="off" placeholder="None"></label>
+          </div>
+          <label>Note <input id="pe-note" autocomplete="off"></label>
+          <div class="row wrap">
+            <button id="pe-save-img" class="btn" type="button">Save image</button>
+            <button id="pe-print" class="btn" type="button">Print</button>
+            <button id="pe-delete" class="btn danger" type="button">Delete photo</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- Settings -->
@@ -283,6 +338,40 @@
     </div>
   </form>
 </dialog>
+
+<section id="live" class="live" hidden aria-label="Live camera">
+  <div class="live-top">
+    <button id="lv-close" class="btn small" type="button">Close</button>
+    <label class="check"><input type="checkbox" id="lv-objects"> Recognise things</label>
+    <label class="check"><input type="checkbox" id="lv-dot" checked> Find the laser dot</label>
+    <button id="lv-ar" class="btn small" type="button" hidden>AR</button>
+  </div>
+  <div class="live-stage">
+    <video id="lv-video" playsinline muted autoplay></video>
+    <canvas id="lv-canvas"></canvas>
+    <div class="cross" aria-hidden="true"></div>
+  </div>
+  <div class="live-bottom">
+    <p id="lv-status" role="status"></p>
+    <div class="row between">
+      <span id="lv-count" class="count"></span>
+      <div class="row">
+        <button id="lv-type" class="btn small" type="button">Type</button>
+        <button id="lv-undo" class="btn small" type="button">Undo</button>
+        <button id="lv-snap" class="btn go" type="button" disabled>Snap</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ar" class="ar" hidden aria-label="AR">
+  <div id="ar-pins"></div>
+  <div id="ar-ring" hidden></div>
+  <div class="live-bottom">
+    <p id="ar-status" role="status"></p>
+    <div class="row end"><button id="ar-done" class="btn go" type="button">Done</button></div>
+  </div>
+</section>
 
 <div id="print-area" aria-hidden="true"></div>
 <style id="print-page"></style>

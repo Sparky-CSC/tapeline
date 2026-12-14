@@ -7,8 +7,9 @@ import { csv, fileName, headline, details, valueText } from './export.js';
 import { Cloud, SHEET_URL, loadGoogle } from './cloud.js';
 import { printDoc, printHtml, encode, LABEL_SIZES, RECEIPT_WIDTHS, labelSize, receiptWidth } from './print.js';
 import { printers, LANGS, VIAS, choosePrinter, sendToPrinter } from './printers.js';
+import { initPhotos, photoReading, onHistoryShown, openSheet } from './photo-ui.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = () => { const s = settings.get(); return { unit: s.unit, decimals: s.decimals, fraction: s.fraction }; };
@@ -80,7 +81,7 @@ function showTab(name) {
   tab = name;
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const t of ['measure', 'tools', 'history', 'settings']) $(`tab-${t}`).hidden = t !== name;
-  if (name === 'history') renderHistory();
+  if (name === 'history') { renderHistory(); onHistoryShown(); }
   if (name === 'settings') { renderSettings(); renderCloud(); }
   if (name === 'history') syncSoon(200);
   if (name === 'tools') renderTool();
@@ -240,6 +241,7 @@ function onReading(mm, { device = '', typed = false } = {}) {
     }
   }
   showReading(mm, typed ? 'Typed' : device);
+  if (photoReading(mm, { typed, device })) { recent.add({ mm, at: Date.now(), device, typed }); renderRecent(); return; }
   if (tab === 'tools' && bench.tool) { benchAdd(mm, typed); return; }
   recent.add({ mm, at: Date.now(), device, typed });
   if (s.autoSave) { history.add({ tool: 'DISTANCE', inputs: [mm], typed: [typed], project: s.currentProject, device }); if (s.currentProject) syncSoon(); }
@@ -418,7 +420,7 @@ function renderHistory() {
         ${e.note ? `<div class="line">${esc(e.note)}</div>` : ''}
         <div class="when">${esc(meta)}</div>
       </div>
-      ${sel.on ? '' : `<div class="actions"><button class="star" type="button" data-star="${e.id}" aria-pressed="${!!e.starred}" aria-label="Star">★</button><button class="btn small" type="button" data-print="${e.id}">Print</button><button class="btn small" type="button" data-edit="${e.id}">Edit</button></div>`}
+      ${sel.on ? '' : `<div class="actions"><button class="star" type="button" data-star="${e.id}" aria-pressed="${!!e.starred}" aria-label="Star">★</button>${e.photo ? `<button class="btn small" type="button" data-photo="${e.photo}">Photo</button>` : ''}<button class="btn small" type="button" data-print="${e.id}">Print</button><button class="btn small" type="button" data-edit="${e.id}">Edit</button></div>`}
     </li>`;
   }).join('');
   $('h-list').querySelectorAll('[data-check]').forEach((c) => c.addEventListener('change', () => {
@@ -429,6 +431,7 @@ function renderHistory() {
     const e = history.list().find((x) => x.id === b.dataset.star);
     history.update(b.dataset.star, { starred: !e?.starred, dirty: !!e?.shared }); renderHistory(); syncSoon();
   }));
+  $('h-list').querySelectorAll('[data-photo]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.photo)));
   $('h-list').querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editEntry(b.dataset.edit)));
   $('h-list').querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => {
     const e = history.list().find((x) => x.id === b.dataset.print);
@@ -450,15 +453,23 @@ async function editEntry(id) {
     ok: 'Save',
   });
   if (!r) return;
-  const project = r.project.trim();
+  history.update(id, { label: r.label.trim(), note: r.note.trim(), dirty: !!e.shared });
+  setEntryProject(id, r.project.trim());
+  renderProjects(); renderHistory(); syncSoon();
+}
+
+/** Moves a measurement to another project, or out of projects altogether. */
+function setEntryProject(id, project) {
+  const e = history.list().find((x) => x.id === id);
+  if (!e || e.project === project) return;
   if (e.shared && !project) {
     // Taken out of its project: it leaves the shared list and stays on this device.
     cloud.markDeleted([id]);
-    history.update(id, { label: r.label.trim(), note: r.note.trim(), project, shared: false, dirty: false, by: '' });
+    history.update(id, { project, shared: false, dirty: false, by: '' });
   } else {
-    history.update(id, { label: r.label.trim(), note: r.note.trim(), project, dirty: !!e.shared });
+    history.update(id, { project, dirty: !!e.shared });
   }
-  renderProjects(); renderHistory(); syncSoon();
+  syncSoon();
 }
 
 $('h-search').addEventListener('input', renderHistory);
@@ -686,10 +697,16 @@ $('p-go').addEventListener('click', async () => {
 
 function printWithDialog(doc, spec) {
   const { html, page } = printHtml(doc, spec);
+  printRaw(html, page);
+}
+
+/** Prints some HTML through the device's print dialog, once any pictures in it have loaded. */
+async function printRaw(html, page, after) {
   $('print-area').innerHTML = html;
   $('print-page').textContent = page;
-  const clear = () => { $('print-area').innerHTML = ''; $('print-page').textContent = ''; window.removeEventListener('afterprint', clear); };
+  const clear = () => { $('print-area').innerHTML = ''; $('print-page').textContent = ''; window.removeEventListener('afterprint', clear); after?.(); };
   window.addEventListener('afterprint', clear);
+  await Promise.all([...$('print-area').querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
   setTimeout(() => window.print(), 50);
 }
 
@@ -861,6 +878,10 @@ function start() {
   renderProjects();
   renderToolPicker();
   renderRecent();
+  initPhotos({
+    settings, history, recent, fmt, toast, ask, when, syncSoon, renderHistory, renderProjects, setEntryProject, printRaw, showTab,
+    tab: () => tab, deviceName: () => deviceName, connected: () => laser.state === 'connected',
+  });
   syncDeviceUnit();
   checkPairingLink();
   window.addEventListener('hashchange', checkPairingLink);
