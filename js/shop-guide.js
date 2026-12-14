@@ -18,10 +18,12 @@ function stepsHtml(section) {
 
 const CSS = `
 .sg-dlg{--sg-bg:#fff;--sg-ink:#1d2024;--sg-dim:#5b6268;--sg-line:#d9dde1;--sg-chip:#f1f3f5;
+  position:fixed;inset:0;margin:auto;box-sizing:border-box;height:fit-content;
   border:0;border-radius:14px;padding:0;width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);
   background:var(--sg-bg);color:var(--sg-ink);box-shadow:0 18px 60px rgba(0,0,0,.35);
   font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left}
 @media (prefers-color-scheme:dark){.sg-dlg{--sg-bg:#1f2226;--sg-ink:#eef0f2;--sg-dim:#a9b0b7;--sg-line:#3a3f45;--sg-chip:#2a2e33}}
+.sg-dlg *{box-sizing:border-box}
 .sg-dlg::backdrop{background:rgba(0,0,0,.55)}
 .sg-dlg[open]{display:flex;flex-direction:column}
 .sg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 6px}
