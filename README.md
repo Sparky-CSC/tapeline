@@ -31,6 +31,7 @@ tools and look through history.
   (starred ones are left out), then delete or export. CSV export uses the same columns as the Android app.
 - **Print** from History (everything shown, a selection, or one measurement) and from a tool's result:
   a full page, a receipt or labels. See [Printing](#printing).
+- **Photos** under History: put your readings on a photo, live camera pinning, and AR. See [Photos](#photos).
 - The measure's reference edge and display unit, from Settings.
 - Speak readings, vibrate, keep the screen on.
 - Bluetooth log with every packet, decrypted where possible, plus a box for custom commands.
@@ -75,6 +76,31 @@ Direct printing needs Chrome or Edge. Printers that use only classic Bluetooth d
 Bluetooth list on Android; on a computer pair them in Bluetooth settings and add them as a serial port.
 Brother QL and DYMO label printers use their own languages: print to them through the print dialog. On
 Windows, a USB printer with a driver installed can't be reached directly; use the print dialog.
+
+## Photos
+
+Open **History → Photos**.
+
+- **Take or choose a photo.** Drag across it from one end of what you're measuring to the other, then
+  press the measure's button: the reading fills that line. Or tap a recent reading, or type one. A reading
+  that comes in with no line waiting adds a line across the middle for you to drag into place. Tap a line
+  to label it, retake it, type it or delete it, and drag it or its ends to move it.
+- Each reading on a photo is also saved in History, with the photo's project, so it's shared like any other
+  measurement. The photos themselves stay on this device; they're not in the shared Sheet.
+- **Save image** shares or downloads the photo with the measurements drawn on. **Print** prints the photo
+  with a numbered table of the measurements under it.
+- **Live camera** shows the back camera. Each reading is pinned where the laser's red dot is in the picture
+  (or on the cross in the middle if the dot isn't found, which happens in bright light or far away), and the
+  pin follows that spot as you move the camera. Turn on **Recognise things** to box and name what the
+  camera sees; a pin is named after the thing it's on. **Snap** saves the picture and its pins as a photo
+  you can then fix up. Recognition runs on the device; it downloads about 20 MB the first time.
+- Limits, plainly: recognition only knows the 80 everyday things in the COCO set (chair, table, couch,
+  person, TV, laptop, bottle and so on), not walls, flats, platforms or lumber. Pins are kept on their spot by
+  matching the picture around them, which works on textured surfaces and slow camera moves; on a bare wall
+  or after a quick turn they drift or are lost. That's not real AR.
+- **AR** shows on Android phones that have Google Play Services for AR. Pins stay fixed in the room as you
+  walk around: put the ring on the laser dot and take the reading. Chrome doesn't give the page the camera
+  picture in AR, so there's no recognition, dot finding or Snap there; the readings go to History.
 
 ## Pairing links
 
