@@ -29,6 +29,8 @@ tools and look through history.
   retaken or typed in.
 - **History** with labels, notes, projects, stars and search. Select all, or everything older than 30 days
   (starred ones are left out), then delete or export. CSV export uses the same columns as the Android app.
+- **Print** from History (everything shown, a selection, or one measurement) and from a tool's result:
+  a full page, a receipt or labels. See [Printing](#printing).
 - The measure's reference edge and display unit, from Settings.
 - Speak readings, vibrate, keep the screen on.
 - Bluetooth log with every packet, decrypted where possible, plus a box for custom commands.
@@ -51,6 +53,28 @@ The first columns of each row are there for people reading the sheet. The last c
 measurement itself, and that is what the app reads back, so edit measurements in the app, not the
 sheet. Deleting a shared measurement deletes it for everyone. Signing out never revokes the Google
 permission, because that would sign you out of the To-Do List too.
+
+## Printing
+
+**Print** opens a dialog with two kinds of destination.
+
+- **Print dialog**: the device's own print dialog, so any printer it can already use works, on any
+  browser including iPhone (AirPrint). Pick a layout: a full page as a table (good for a project summary:
+  filter History by project, then Print), a 58 or 80 mm receipt roll, or labels, one per measurement, in
+  common sizes or your own. Receipt and label printers need their driver installed for this; set the
+  paper to match and margins to none.
+- **A receipt or label printer added under Settings → Printers**: Tapeline sends to it directly, with no
+  driver. Receipt printers use ESC/POS; label printers use TSPL (TSC, Munbyn, iDPRT, Xprinter, Rollo and
+  most shipping-label printers) or ZPL (Zebra and compatibles). Connect by Bluetooth LE, USB cable, or
+  on a computer a Bluetooth serial port or USB-serial port. **Test** prints a sample.
+
+Each label has the result in large type, the label or tool, and the project and date. Thermal printers
+print plain text, so ft² prints as "sq ft".
+
+Direct printing needs Chrome or Edge. Printers that use only classic Bluetooth don't show up in the
+Bluetooth list on Android; on a computer pair them in Bluetooth settings and add them as a serial port.
+Brother QL and DYMO label printers use their own languages: print to them through the print dialog. On
+Windows, a USB printer with a driver installed can't be reached directly; use the print dialog.
 
 ## Pairing links
 

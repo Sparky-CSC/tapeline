@@ -5,8 +5,10 @@ import { TOOLS, toolById, isOpen, results, shotGuide, diagramSvg } from './tools
 import { settings, pairings, history, recent, askToKeepData } from './store.js';
 import { csv, fileName, headline, details, valueText } from './export.js';
 import { Cloud, SHEET_URL, loadGoogle } from './cloud.js';
+import { printDoc, printHtml, encode, LABEL_SIZES, RECEIPT_WIDTHS, labelSize, receiptWidth } from './print.js';
+import { printers, LANGS, VIAS, choosePrinter, sendToPrinter } from './printers.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = () => { const s = settings.get(); return { unit: s.unit, decimals: s.decimals, fraction: s.fraction }; };
@@ -343,10 +345,14 @@ function renderTool() {
   $('tool-results').innerHTML = rs.length
     ? rs.map((r, i) => r.kind === 'problem' ? `<div class="problem">${esc(r.label)}</div>` : `<div class="${i === 0 ? 'main' : 'other'}">${i === 0 ? '' : esc(r.label) + ': '}${esc(valueText(r, f))}</div>`).join('')
     : '<div class="other">The result shows here once the shots are in.</div>';
-  $('tool-save').disabled = !rs.length || rs[0].kind === 'problem';
+  $('tool-save').disabled = $('tool-print').disabled = !rs.length || rs[0].kind === 'problem';
 }
 
 $('tool-back').addEventListener('click', () => { bench.tool = null; renderTool(); });
+$('tool-print').addEventListener('click', () => {
+  const s = settings.get();
+  openPrint([{ tool: bench.tool.id, inputs: [...bench.inputs], typed: [...bench.typed], label: $('tool-label').value.trim(), note: $('tool-note').value.trim(), project: s.currentProject, device: deviceName, at: Date.now() }], { title: s.currentProject || 'Tapeline' });
+});
 $('tool-clear').addEventListener('click', () => { bench.inputs = []; bench.typed = []; bench.retake = null; renderTool(); });
 $('tool-type').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -395,8 +401,9 @@ function renderHistory() {
   $('h-empty').textContent = history.list().length ? 'Nothing matches.' : 'Nothing saved yet.';
   $('h-normal').hidden = sel.on; $('h-selecting').hidden = !sel.on;
   $('h-export-all').disabled = !history.list().length;
+  $('h-print-all').disabled = !list.length;
   $('h-count').textContent = `${sel.ids.size} selected`;
-  $('h-delete').disabled = $('h-export').disabled = !sel.ids.size;
+  $('h-delete').disabled = $('h-export').disabled = $('h-print').disabled = !sel.ids.size;
   $('h-list').innerHTML = list.map((e) => {
     const tool = toolById(e.tool);
     const title = e.label || tool?.title || e.tool;
@@ -411,7 +418,7 @@ function renderHistory() {
         ${e.note ? `<div class="line">${esc(e.note)}</div>` : ''}
         <div class="when">${esc(meta)}</div>
       </div>
-      ${sel.on ? '' : `<div class="actions"><button class="star" type="button" data-star="${e.id}" aria-pressed="${!!e.starred}" aria-label="Star">★</button><button class="btn small" type="button" data-edit="${e.id}">Edit</button></div>`}
+      ${sel.on ? '' : `<div class="actions"><button class="star" type="button" data-star="${e.id}" aria-pressed="${!!e.starred}" aria-label="Star">★</button><button class="btn small" type="button" data-print="${e.id}">Print</button><button class="btn small" type="button" data-edit="${e.id}">Edit</button></div>`}
     </li>`;
   }).join('');
   $('h-list').querySelectorAll('[data-check]').forEach((c) => c.addEventListener('change', () => {
@@ -423,6 +430,10 @@ function renderHistory() {
     history.update(b.dataset.star, { starred: !e?.starred, dirty: !!e?.shared }); renderHistory(); syncSoon();
   }));
   $('h-list').querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editEntry(b.dataset.edit)));
+  $('h-list').querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => {
+    const e = history.list().find((x) => x.id === b.dataset.print);
+    if (e) openPrint([e], { title: e.project || 'Tapeline' });
+  }));
 }
 
 async function editEntry(id) {
@@ -468,6 +479,11 @@ $('h-export').addEventListener('click', () => {
   download(fileName(), csv(entries, fmt()));
 });
 $('h-export-all').addEventListener('click', () => download(fileName(), csv(history.list(), fmt())));
+$('h-print-all').addEventListener('click', () => {
+  const proj = $('h-project').value;
+  openPrint(filtered(), { title: proj ? `${proj} measurements` : 'Tapeline measurements' });
+});
+$('h-print').addEventListener('click', () => openPrint(history.list().filter((e) => sel.ids.has(e.id))));
 $('h-delete').addEventListener('click', async () => {
   const n = sel.ids.size;
   const sharedIds = history.list().filter((e) => sel.ids.has(e.id) && e.shared).map((e) => e.id);
@@ -499,6 +515,7 @@ function renderSettings() {
   $('s-syncunit').checked = s.syncDeviceUnit;
   renderDeviceSettings();
   renderPairings();
+  renderPrinters();
 }
 
 function renderDeviceSettings() {
@@ -588,6 +605,175 @@ $('custom').addEventListener('submit', async (e) => {
     await laser.sendCustom(method, body);
   } catch (err) { toast(`Couldn't send: ${err.message}`); }
 });
+
+// ---------- printing ----------
+
+const print = { entries: [], title: '' };
+const opt = (v, label, selected) => `<option value="${esc(v)}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
+const sizeOptions = (sel) => LABEL_SIZES.map((z) => opt(z.id, z.label, z.id === sel)).join('') + opt('custom', 'Other size', sel === 'custom');
+const rollOptions = (sel) => RECEIPT_WIDTHS.map((w) => opt(w.id, w.label, w.id === String(sel))).join('');
+const printerKind = (p) => (p.lang === 'escpos' ? 'receipt' : 'label');
+const printerSummary = (p) => {
+  const what = p.lang === 'escpos' ? `Receipt, ${receiptWidth(p.width).label}`
+    : `Labels, ${p.labelSize === 'custom' ? `${p.labelW} × ${p.labelH} mm` : labelSize(p.labelSize).label}, ${p.lang.toUpperCase()}`;
+  return `${what} · ${VIAS.find((v) => v.id === p.via)?.label || p.via}`;
+};
+
+/** Opens the Print dialog for some measurements. */
+function openPrint(entries, { title } = {}) {
+  if (!entries.length) { toast('Nothing to print.'); return; }
+  print.entries = entries;
+  print.title = title || 'Tapeline measurements';
+  const s = settings.get();
+  const list = printers.list();
+  const to = list.some((p) => p.id === s.printTo) ? s.printTo : 'dialog';
+  $('p-to').innerHTML = opt('dialog', 'Print dialog (printers this device knows)', to === 'dialog')
+    + list.map((p) => opt(p.id, p.name, p.id === to)).join('')
+    + opt('add', 'Add a receipt or label printer…', false);
+  $('p-layout').value = s.printLayout || 'page';
+  $('p-roll').innerHTML = rollOptions(s.printRoll || '80');
+  $('p-label').innerHTML = sizeOptions(s.printLabel || LABEL_SIZES[0].id);
+  $('p-lw').value = s.printLabelW || ''; $('p-lh').value = s.printLabelH || '';
+  renderPrintDialog();
+  $('pdlg').showModal();
+}
+
+function renderPrintDialog() {
+  const n = print.entries.length;
+  const to = $('p-to').value;
+  const direct = printers.get(to);
+  const layout = direct ? printerKind(direct) : $('p-layout').value;
+  $('p-layout-wrap').hidden = !!direct;
+  $('p-roll-wrap').hidden = !!direct || layout !== 'receipt';
+  $('p-label-wrap').hidden = !!direct || layout !== 'label';
+  $('p-lw-wrap').hidden = $('p-lh-wrap').hidden = $('p-label').value !== 'custom';
+  const many = `${n} ${n === 1 ? 'measurement' : 'measurements'}`;
+  $('p-what').textContent = layout === 'label' ? `${many}, one label each.` : `${many}.`;
+  $('p-hint').textContent = direct ? printerSummary(direct)
+    : layout === 'page' ? ''
+    : 'In the print dialog, pick the receipt or label printer and set its paper to match, with margins set to none.';
+}
+
+['p-to', 'p-layout', 'p-label', 'p-roll'].forEach((id) => $(id).addEventListener('change', () => {
+  if (id === 'p-to' && $('p-to').value === 'add') {
+    $('pdlg').close();
+    addPrinter().then((p) => { if (p) { settings.set({ printTo: p.id }); openPrint(print.entries, { title: print.title }); } });
+    return;
+  }
+  renderPrintDialog();
+}));
+
+$('p-go').addEventListener('click', async () => {
+  const doc = printDoc(print.entries, fmt(), { title: print.title });
+  const to = $('p-to').value;
+  const direct = printers.get(to);
+  if (direct) {
+    settings.set({ printTo: to });
+    $('pdlg').close();
+    await printDirect(direct, doc);
+    return;
+  }
+  const layout = $('p-layout').value;
+  const label = $('p-label').value;
+  const lw = Number($('p-lw').value), lh = Number($('p-lh').value);
+  if (layout === 'label' && label === 'custom' && !(lw > 5 && lh > 5)) { toast('Type the label width and height in millimetres.'); return; }
+  settings.set({ printTo: 'dialog', printLayout: layout, printRoll: $('p-roll').value, printLabel: label, printLabelW: $('p-lw').value, printLabelH: $('p-lh').value });
+  const size = label === 'custom' ? { w: lw, h: lh } : labelSize(label);
+  const spec = layout === 'label' ? { kind: 'label', ...size } : layout === 'receipt' ? { kind: 'receipt', mm: receiptWidth($('p-roll').value).mm } : { kind: 'page' };
+  $('pdlg').close();
+  printWithDialog(doc, spec);
+});
+
+function printWithDialog(doc, spec) {
+  const { html, page } = printHtml(doc, spec);
+  $('print-area').innerHTML = html;
+  $('print-page').textContent = page;
+  const clear = () => { $('print-area').innerHTML = ''; $('print-page').textContent = ''; window.removeEventListener('afterprint', clear); };
+  window.addEventListener('afterprint', clear);
+  setTimeout(() => window.print(), 50);
+}
+
+async function printDirect(p, doc) {
+  toast(`Sending to ${p.name}…`, 15000);
+  try {
+    await sendToPrinter(p, encode(doc, p));
+    toast(`Sent to ${p.name}.`);
+  } catch (e) {
+    if (e.name === 'NotFoundError') { toast('No printer picked.'); return; }
+    toast(`${p.name} didn't print: ${e.message}. Check it's on and in range, or use the print dialog.`, 7000);
+  }
+}
+
+function renderPrinters() {
+  const list = printers.list();
+  $('printers').innerHTML = list.map((p) => `<li><div class="grow"><div class="v">${esc(p.name)}</div><div class="when">${esc(printerSummary(p))}</div></div>
+    <div class="actions">
+      <button class="btn small" type="button" data-ptest="${p.id}">Test</button>
+      <button class="btn small danger" type="button" data-pforget="${p.id}">Forget</button>
+    </div></li>`).join('');
+  $('printers').querySelectorAll('[data-ptest]').forEach((b) => b.addEventListener('click', () => {
+    const p = printers.get(b.dataset.ptest);
+    const sample = { tool: 'AREA', inputs: [3657.6, 2438.4], typed: [false, false], label: 'Test print', project: 'Tapeline', at: Date.now() };
+    printDirect(p, printDoc([sample], fmt(), { title: 'Tapeline test' }));
+  }));
+  $('printers').querySelectorAll('[data-pforget]').forEach((b) => b.addEventListener('click', async () => {
+    const p = printers.get(b.dataset.pforget);
+    if (await ask({ title: `Forget ${p.name}?`, text: 'You can add it again any time.', ok: 'Forget', danger: true })) { printers.forget(p.id); renderPrinters(); }
+  }));
+}
+
+/** The Add printer dialog. Resolves to the saved printer, or null. */
+function addPrinter() {
+  const vias = VIAS.filter((v) => v.available());
+  if (!vias.length) {
+    toast("This browser can't reach printers directly. Print still works through the print dialog.", 6000);
+    return Promise.resolve(null);
+  }
+  $('pr-name').value = '';
+  $('pr-lang').innerHTML = LANGS.map((l) => opt(l.id, l.label, l.id === 'escpos')).join('');
+  $('pr-roll').innerHTML = rollOptions('58');
+  $('pr-label').innerHTML = sizeOptions(LABEL_SIZES[0].id);
+  $('pr-lw').value = ''; $('pr-lh').value = '';
+  $('pr-via').innerHTML = vias.map((v) => opt(v.id, v.label, false)).join('');
+  renderAddPrinter();
+  $('prdlg').showModal();
+  return new Promise((resolve) => {
+    let saved = null;
+    $('prdlg').onclose = () => resolve(saved);
+    $('pr-go').onclick = async () => {
+      const lang = $('pr-lang').value;
+      const labelSz = $('pr-label').value;
+      if (lang !== 'escpos' && labelSz === 'custom' && !(Number($('pr-lw').value) > 5 && Number($('pr-lh').value) > 5)) { toast('Type the label width and height in millimetres.'); return; }
+      let picked;
+      try { picked = await choosePrinter($('pr-via').value); } catch (e) {
+        if (e.name !== 'NotFoundError') toast(`Couldn't open the chooser: ${e.message}`, 5000);
+        return;
+      }
+      saved = printers.save({
+        name: $('pr-name').value.trim() || picked.name, lang, kind: lang === 'escpos' ? 'receipt' : 'label', via: $('pr-via').value,
+        width: $('pr-roll').value, labelSize: labelSz, labelW: $('pr-lw').value, labelH: $('pr-lh').value, dpi: $('pr-dpi').value,
+        deviceId: picked.deviceId, usb: picked.usb, serial: picked.serial,
+      });
+      toast(`Added ${saved.name}. Use Test to check it.`);
+      renderPrinters();
+      $('prdlg').close();
+    };
+  });
+}
+
+function renderAddPrinter() {
+  const label = $('pr-lang').value !== 'escpos';
+  $('pr-roll-wrap').hidden = label;
+  $('pr-label-wrap').hidden = !label;
+  $('pr-lw-wrap').hidden = $('pr-lh-wrap').hidden = $('pr-label').value !== 'custom';
+  const via = $('pr-via').value;
+  $('pr-hint').textContent = via === 'bluetooth'
+    ? 'Turn the printer on. Pick it in the list that opens. Printers that only use classic Bluetooth (they pair in Bluetooth settings with a PIN like 0000) may not appear: on a computer, pair it there and use "Bluetooth serial port" instead.'
+    : via === 'usb' ? 'Plug the printer in and pick it in the list that opens. On Windows, a printer with a driver installed is easier to reach through the print dialog.'
+    : 'Pair the printer in the computer\'s Bluetooth settings first (or plug it in), then pick its port in the list that opens.';
+}
+['pr-lang', 'pr-label', 'pr-via'].forEach((id) => $(id).addEventListener('change', renderAddPrinter));
+$('printer-add').addEventListener('click', () => addPrinter());
 
 // ---------- install ----------
 
