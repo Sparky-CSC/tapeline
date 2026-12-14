@@ -88,6 +88,7 @@
         </div>
         <div class="row wrap">
           <button id="tool-save" class="btn go" type="button">Save to history</button>
+          <button id="tool-print" class="btn" type="button">Print</button>
           <button id="tool-clear" class="btn" type="button">Start over</button>
         </div>
       </div>
@@ -106,6 +107,7 @@
       <div class="row wrap" id="h-normal">
         <button id="h-select" class="btn" type="button">Select</button>
         <button id="h-export-all" class="btn" type="button">Export all as CSV</button>
+        <button id="h-print-all" class="btn" type="button">Print</button>
       </div>
       <div class="row wrap" id="h-selecting" hidden>
         <span id="h-count" class="count"></span>
@@ -113,6 +115,7 @@
         <button id="h-old" class="btn small" type="button">Older than 30 days</button>
         <button id="h-none" class="btn small" type="button">Select none</button>
         <button id="h-export" class="btn small" type="button">Export</button>
+        <button id="h-print" class="btn small" type="button">Print</button>
         <button id="h-delete" class="btn small danger" type="button">Delete</button>
         <button id="h-done" class="btn small" type="button">Done</button>
       </div>
@@ -138,6 +141,14 @@
           <button id="c-signout" class="btn" type="button">Sign out</button>
         </div>
         <p class="muted small">On a shared computer or tablet, sign out when you're done. Signing out here doesn't sign you out of Google.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Printers</h2>
+      <p class="muted small">Print shows the device's print dialog, which reaches any printer the device can already print to, including receipt and label printers with a driver and AirPrint printers. Add a receipt or label printer here to send to it directly over Bluetooth or USB instead.</p>
+      <ul id="printers" class="list"></ul>
+      <div class="row wrap">
+        <button id="printer-add" class="btn" type="button">Add a receipt or label printer</button>
       </div>
     </div>
     <div class="card">
@@ -227,6 +238,54 @@
     </div>
   </form>
 </dialog>
+
+<dialog id="pdlg">
+  <form method="dialog" id="pdlg-form">
+    <h2>Print</h2>
+    <p id="p-what" class="muted"></p>
+    <label>Print to <select id="p-to"></select></label>
+    <label id="p-layout-wrap">Layout <select id="p-layout">
+      <option value="page">Full page, as a table</option>
+      <option value="receipt">Receipt roll</option>
+      <option value="label">Labels, one per measurement</option>
+    </select></label>
+    <label id="p-roll-wrap">Roll width <select id="p-roll"></select></label>
+    <div id="p-label-wrap" class="row wrap">
+      <label class="grow">Label size <select id="p-label"></select></label>
+      <label id="p-lw-wrap">Width (mm) <input id="p-lw" inputmode="decimal" size="5"></label>
+      <label id="p-lh-wrap">Height (mm) <input id="p-lh" inputmode="decimal" size="5"></label>
+    </div>
+    <p id="p-hint" class="muted small"></p>
+    <div class="row end">
+      <button value="cancel" class="btn" type="submit">Cancel</button>
+      <button id="p-go" class="btn go" type="button">Print</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="prdlg">
+  <form method="dialog" id="prdlg-form">
+    <h2>Add a receipt or label printer</h2>
+    <label>Name <input id="pr-name" autocomplete="off" placeholder="Shop label printer"></label>
+    <label>Printer type <select id="pr-lang"></select></label>
+    <label id="pr-roll-wrap">Roll width <select id="pr-roll"></select></label>
+    <div id="pr-label-wrap" class="row wrap">
+      <label class="grow">Labels loaded <select id="pr-label"></select></label>
+      <label id="pr-lw-wrap">Width (mm) <input id="pr-lw" inputmode="decimal" size="5"></label>
+      <label id="pr-lh-wrap">Height (mm) <input id="pr-lh" inputmode="decimal" size="5"></label>
+      <label>Resolution <select id="pr-dpi"><option value="203">203 dpi (most)</option><option value="300">300 dpi</option></select></label>
+    </div>
+    <label>Connected by <select id="pr-via"></select></label>
+    <p id="pr-hint" class="muted small"></p>
+    <div class="row end">
+      <button value="cancel" class="btn" type="submit">Cancel</button>
+      <button id="pr-go" class="btn go" type="button">Choose the printer</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="print-area" aria-hidden="true"></div>
+<style id="print-page"></style>
 
 <div id="toast" class="toast" role="status" hidden></div>
 
