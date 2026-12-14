@@ -16,7 +16,10 @@
 <header>
   <div class="top">
     <h1>Tapeline</h1>
-    <button id="conn" class="pill" type="button" aria-live="polite">Connect</button>
+    <div class="top-btns">
+      <button id="guide-btn" class="pill guide-pill" type="button" aria-label="Guide: setup and how to use Tapeline"><span aria-hidden="true">?</span><span class="hide-sm"> Guide</span></button>
+      <button id="conn" class="pill" type="button" aria-live="polite">Connect</button>
+    </div>
   </div>
   <p id="conn-detail" class="sub" role="status"></p>
 </header>
@@ -252,6 +255,14 @@
         <summary>Using the same measure as the Tapeline app</summary>
         <p>A measure remembers only one phone or browser at a time. Pairing it here would sign out the Tapeline app. Instead, in the Tapeline app open <strong>Settings</strong>, then <strong>Your measures</strong>, and tap <strong>Copy for web app</strong>. Open that link in Chrome, or paste it here with <strong>Add a pairing code</strong>. Both can then use the measure, one at a time.</p>
       </details>
+    </div>
+    <div class="card">
+      <h2>Guide</h2>
+      <p class="muted">Setup, measuring, printing and sharing, step by step.</p>
+      <div class="row wrap">
+        <button id="guide-open" class="btn" type="button">Open the guide</button>
+        <a class="btn" href="Tapeline-Guide.pdf" download>Download the guide (PDF)</a>
+      </div>
     </div>
     <div class="card">
       <h2>Keep this app</h2>

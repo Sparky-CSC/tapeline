@@ -21,6 +21,15 @@ tools and look through history.
    one at a time.
 3. Press the button on the measure. Each reading shows on **Measure** and is saved to **History**.
 
+## Built-in guide
+
+The **Guide** button at the top (and **Settings → Guide**) opens step-by-step help: getting started, measuring,
+history and printing, and sharing. It opens by itself the first time someone uses Tapeline in a browser.
+**Download (PDF)** saves the same text as [Tapeline-Guide.pdf](Tapeline-Guide.pdf).
+
+The text is in `js/guide-data.js`. After editing it, run `node tools/guide-pdf.mjs` (needs Playwright) and commit
+the new PDF; a test fails if the PDF is out of date.
+
 ## What it does
 
 - Live readings in ft-in with fractions, feet, inches, m, cm or mm, with the other system underneath.
