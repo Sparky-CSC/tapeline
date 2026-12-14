@@ -7,9 +7,11 @@ import { csv, fileName, headline, details, valueText } from './export.js';
 import { Cloud, SHEET_URL, loadGoogle } from './cloud.js';
 import { printDoc, printHtml, encode, LABEL_SIZES, RECEIPT_WIDTHS, labelSize, receiptWidth } from './print.js';
 import { printers, LANGS, VIAS, choosePrinter, sendToPrinter } from './printers.js';
+import GUIDE from './guide-data.js';
+import { openGuide, autoOpenGuide } from './shop-guide.js';
 import { initPhotos, photoReading, onHistoryShown, openSheet } from './photo-ui.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = () => { const s = settings.get(); return { unit: s.unit, decimals: s.decimals, fraction: s.fraction }; };
@@ -891,6 +893,9 @@ function start() {
   loadGoogle().catch(() => {});
   syncSoon(500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  $('guide-btn').addEventListener('click', () => openGuide(GUIDE));
+  $('guide-open').addEventListener('click', () => openGuide(GUIDE));
+  autoOpenGuide(GUIDE);
 }
 
 start();

@@ -11,6 +11,9 @@ header .top { display: flex; align-items: center; justify-content: space-between
 header h1 { margin: 0; font-size: 1.5rem; font-stretch: condensed; letter-spacing: -.01em; }
 header .sub { margin: 4px auto 0; color: #c9ced3; font-size: .9rem; max-width: 760px; min-height: 1.2em; }
 .pill { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--tape); background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.top-btns { display: flex; gap: 8px; align-items: center; }
+.guide-pill { padding: 0 14px; border-color: #c9ced3; }
+@media (max-width: 380px) { .hide-sm { display: none; } }
 .pill[data-state="connected"] { background: var(--tape); color: var(--ink); }
 .pill[data-state="connecting"], .pill[data-state="reconnecting"], .pill[data-state="pairing"] { border-style: dashed; }
 
