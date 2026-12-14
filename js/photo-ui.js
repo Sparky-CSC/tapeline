@@ -283,7 +283,7 @@ function linkEntry(m, sheet) {
   if (existing) {
     updateEntry(m.entryId, { inputs: [m.mm], typed: [m.typed], device: m.device, photo: sheet.id });
   } else {
-    const e = A.history.add({ tool: 'DISTANCE', inputs: [m.mm], typed: [m.typed], project: sheet.project, device: m.device, label: m.label || cap(m.object || ''), photo: sheet.id });
+    const e = A.history.add({ tool: 'DISTANCE', inputs: [m.mm], typed: [m.typed], project: sheet.project, device: m.device, label: m.label || cap(m.object || '') || `${sheet.title || 'Photo'} #${sheet.marks.indexOf(m) + 1}`, photo: sheet.id });
     m.entryId = e.id;
     if (sheet.project) A.syncSoon();
   }
@@ -346,7 +346,7 @@ async function printSheet() {
   const url = URL.createObjectURL(blob);
   const rows = markRows(sh, f, { second: A.settings.get().showSecondUnit });
   const hasObj = rows.some((r) => r.object);
-  const table = rows.length ? `<table><thead><tr><th>#</th><th>Label</th><th>Length</th>${hasObj ? '<th>Object</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.label)}${r.typed ? ' <span class="p-muted">(typed)</span>' : ''}</td><td class="p-val">${esc(r.value || '—')}${r.other ? `<br><span class="p-muted">${esc(r.other)}</span>` : ''}</td>${hasObj ? `<td>${esc(r.object)}</td>` : ''}</tr>`).join('')}</tbody></table>` : '';
+  const table = rows.length ? `<table><thead><tr><th>#</th><th>Label</th><th>Length</th>${hasObj ? '<th>Object</th>' : ''}<th>Taken</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.label)}${r.typed ? ' <span class="p-muted">(typed)</span>' : ''}</td><td class="p-val">${esc(r.value || '—')}${r.other ? `<br><span class="p-muted">${esc(r.other)}</span>` : ''}</td>${hasObj ? `<td>${esc(r.object)}</td>` : ''}<td>${esc(r.at ? new Date(r.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')}</td></tr>`).join('')}</tbody></table>` : '';
   const sub = [sh.project, new Date(sh.updated || sh.at).toLocaleDateString(), sh.note].filter(Boolean).join(' · ');
   A.printRaw(`<div class="p-page p-photo"><h1>${esc(sh.title || 'Tapeline photo')}</h1>${sub ? `<p class="p-muted">${esc(sub)}</p>` : ''}<img src="${url}" alt="">${table}</div>`, '@page { margin: 12mm; }', () => URL.revokeObjectURL(url));
 }
@@ -485,7 +485,7 @@ function liveReading(mm, { typed, device }) {
   const obj = objectAt(lv.boxes, spot);
   const mark = newMark('pin', spot, null, { mm, typed, device: device || A.deviceName(), object: obj?.name || '' });
   const s = A.settings.get();
-  const e = A.history.add({ tool: 'DISTANCE', inputs: [mm], typed: [typed], project: s.currentProject, device: mark.device, label: cap(mark.object) });
+  const e = A.history.add({ tool: 'DISTANCE', inputs: [mm], typed: [typed], project: s.currentProject, device: mark.device, label: cap(mark.object) || `Live #${lv.pins.length + 1}` });
   mark.entryId = e.id;
   if (s.currentProject) A.syncSoon();
   const t = lv.tracker.add({ id: mark.id, x: spot.x, y: spot.y });

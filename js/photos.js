@@ -100,6 +100,7 @@ export function markRows(sheet, fmt, { second = true } = {}) {
     other: m.mm == null || !second ? '' : otherSystem(m.mm, fmt),
     typed: !!m.typed,
     kind: m.kind,
+    at: m.mm == null ? 0 : m.at,
   }));
 }
 
