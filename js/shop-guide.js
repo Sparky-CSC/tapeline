@@ -4,7 +4,7 @@
 // into the downloadable PDF. The text itself lives in guide-data.js next to this file.
 //
 // A guide looks like:
-//   { app, title, lead, pdf, storageKey, accent,
+//   { app, title, lead, pdf, storageKey, accent, onAccent, hint, footer,
 //     sections: [{ key, tab, title, lead, steps: [[title, detail], ...] }] }
 // Text may use **bold** and `code`; everything else is shown as typed.
 
@@ -27,15 +27,17 @@ const CSS = `
 .sg-dlg::backdrop{background:rgba(0,0,0,.55)}
 .sg-dlg[open]{display:flex;flex-direction:column}
 .sg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 6px}
-.sg-head h2{margin:0;font-size:1.2rem;line-height:1.25;color:var(--sg-ink)}
+.sg-head h2{margin:0;font-size:1.2rem;line-height:1.25;font-weight:700;color:var(--sg-ink)}
 .sg-x{flex:none;width:44px;height:44px;border-radius:10px;border:1px solid var(--sg-line);background:transparent;color:var(--sg-ink);font-size:1.4rem;line-height:1;cursor:pointer}
 .sg-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:6px 18px 10px;border-bottom:1px solid var(--sg-line)}
 .sg-tabs button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--sg-line);background:var(--sg-chip);color:var(--sg-ink);font:inherit;font-size:.92rem;font-weight:600;cursor:pointer}
 .sg-tabs button[aria-selected="true"]{background:var(--sg-accent);border-color:var(--sg-accent);color:var(--sg-on-accent)}
 .sg-body{overflow-y:auto;padding:12px 18px 6px;overscroll-behavior:contain}
-.sg-body h3{margin:4px 0 6px;font-size:1.05rem;color:var(--sg-ink)}
+.sg-body h3{margin:4px 0 6px;font-size:1.05rem;font-weight:700;color:var(--sg-ink)}
+.sg-dlg p{margin:0 0 10px}
 .sg-lead{margin:0 0 10px;color:var(--sg-dim)}
-.sg-steps{margin:0;padding-left:1.4em;display:grid;gap:10px}
+.sg-steps{margin:0;padding-left:1.4em;display:grid;gap:10px;list-style:decimal}
+.sg-dlg b{font-weight:700}
 .sg-steps li::marker{font-weight:700;color:var(--sg-dim)}
 .sg-steps li>b{display:block;color:var(--sg-ink)}
 .sg-steps span{color:var(--sg-dim)}
@@ -74,7 +76,7 @@ export function openGuide(guide, tab) {
 <div class="sg-head"><h2 id="sg-title">${md(guide.title)}</h2><button type="button" class="sg-x" aria-label="Close the guide">&times;</button></div>
 <div class="sg-tabs" role="tablist">${guide.sections.map((s) => `<button type="button" role="tab" data-k="${esc(s.key)}">${md(s.tab)}</button>`).join('')}</div>
 <div class="sg-body" role="tabpanel" tabindex="0"></div>
-<div class="sg-foot"><small>Open this again any time from the <b>Guide</b> button.</small>
+<div class="sg-foot"><small>${md(guide.hint || 'Open this again any time from the **Guide** button.')}</small>
 <a class="sg-dl" href="${esc(guide.pdf)}" download>Download (PDF)</a>
 <button type="button" class="sg-go sg-close">Got it</button></div>`;
   const body = dlg.querySelector('.sg-body');
