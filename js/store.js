@@ -1,6 +1,6 @@
 /* Everything is kept in this browser's localStorage. Nothing is sent anywhere. */
 
-const KEY = { settings: 'tapeline.settings', pairings: 'tapeline.pairings', history: 'tapeline.history', recent: 'tapeline.recent' };
+const KEY = { settings: 'tapeline.settings', pairings: 'tapeline.pairings', history: 'tapeline.history', recent: 'tapeline.recent', plans: 'tapeline.plans' };
 
 const read = (k, fallback) => {
   try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
@@ -112,3 +112,11 @@ export const recent = {
 export async function askToKeepData() {
   try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch { /* optional */ }
 }
+
+/** Room plans (see plan.js), newest first. Small enough for localStorage, unlike photos. */
+export const plans = {
+  list() { return read(KEY.plans, []).sort((a, b) => b.updated - a.updated); },
+  get(id) { return this.list().find((p) => p.id === id) || null; },
+  put(plan) { write(KEY.plans, [plan, ...this.list().filter((p) => p.id !== plan.id)]); },
+  remove(id) { write(KEY.plans, this.list().filter((p) => p.id !== id)); },
+};
