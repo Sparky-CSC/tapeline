@@ -98,6 +98,121 @@
     </div>
   </section>
 
+  <!-- Plans -->
+  <section id="tab-plans" class="tab" hidden aria-labelledby="t-plans">
+    <div id="pl-list" class="tab">
+      <div class="card">
+        <h2>Start a room plan</h2>
+        <p class="muted small">Pick the closest shape, then measure the walls one after another. The plan fits itself to your readings, and you can look at it in 3D.</p>
+        <div id="pl-shapes" class="tool-grid shapes"></div>
+        <h2 class="gap">Start a theatre groundplan</h2>
+        <p class="muted small">Comes with a centre line and a plaster line, audience at the bottom.</p>
+        <div id="pl-stages" class="tool-grid shapes"></div>
+        <div class="row wrap gap">
+          <button id="pl-draw" class="btn" type="button">Draw your own shape</button>
+          <label class="btn file-btn">Trace a picture of a plan<input id="pl-trace" type="file" accept="image/*"></label>
+        </div>
+      </div>
+      <ol id="pl-items" class="list photo-list"></ol>
+      <p id="pl-empty" class="muted card">No plans yet.</p>
+    </div>
+
+    <div id="pl-drawing" class="tab" hidden>
+      <div class="card">
+        <p id="pl-dr-guide" class="guide" role="status"></p>
+        <div id="pl-paper" class="plan-board" role="img" aria-label="Drawing area. Tap to place corners."></div>
+        <div class="row wrap gap">
+          <button id="pl-dr-done" class="btn go" type="button">Finish</button>
+          <button id="pl-dr-undo" class="btn" type="button">Undo corner</button>
+          <button id="pl-dr-cancel" class="btn" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="pl-edit" class="tab" hidden>
+      <div class="card">
+        <div class="row between">
+          <button id="pl-back" class="btn small" type="button">All plans</button>
+          <h2 id="pl-title" class="ellipsis"></h2>
+        </div>
+        <div class="board-wrap">
+          <div id="pl-board" class="plan-board" role="img" aria-label="Room plan. The walls are listed below it."></div>
+          <div class="zoom"><button id="pl-in" type="button" aria-label="Zoom in">+</button><button id="pl-out" type="button" aria-label="Zoom out">−</button></div>
+        </div>
+        <p id="pl-guide" class="guide" role="status"></p>
+        <ul id="pl-problems" class="problems" hidden></ul>
+        <div id="pl-chips" class="chips"></div>
+        <div id="pl-sel" class="picked" hidden>
+          <h2 id="pl-sel-title"></h2>
+          <ol id="pl-sizes" class="slots"></ol>
+          <div class="row wrap">
+            <button id="pl-type" class="btn small" type="button">Type length</button>
+            <button id="pl-clear" class="btn small" type="button">Clear length</button>
+            <button id="pl-rename" class="btn small" type="button">Name</button>
+            <button id="pl-turn" class="btn small" type="button">Quarter turn</button>
+            <button id="pl-angle" class="btn small" type="button">Angle</button>
+            <button id="pl-remove" class="btn small danger" type="button">Delete</button>
+            <button id="pl-done" class="btn small" type="button">Done</button>
+          </div>
+          <div id="pl-wall">
+            <div class="row wrap">
+              <button class="btn small" type="button" data-opening="door">Add door</button>
+              <button class="btn small" type="button" data-opening="window">Add window</button>
+              <button class="btn small" type="button" data-opening="opening">Add opening</button>
+              <button id="pl-photo" class="btn small" type="button">Add photo</button>
+            </div>
+            <div class="row wrap">
+              <button id="pl-nook" class="btn small" type="button">Add nook</button>
+              <button id="pl-bump" class="btn small" type="button">Add bump-in</button>
+              <button id="pl-square" class="btn small" type="button">Let it angle</button>
+              <button id="pl-open" class="btn small" type="button">No wall here</button>
+            </div>
+            <div id="pl-photos" class="wall-photos"></div>
+          </div>
+        </div>
+        <div class="row wrap gap">
+          <button id="pl-3d" class="btn go" type="button">See it in 3D</button>
+          <button id="pl-print" class="btn" type="button">Print to scale</button>
+          <button id="pl-image" class="btn" type="button">Save image</button>
+          <button id="pl-undo" class="btn" type="button">Undo</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Add to the room</h2>
+        <div id="pl-pieces" class="row wrap">
+          <button class="btn small" type="button" data-box="platform">Platform</button>
+          <button class="btn small" type="button" data-box="stairs">Stairs</button>
+          <button class="btn small" type="button" data-box="flat">Flat</button>
+          <button class="btn small" type="button" data-box="drape">Drape</button>
+          <button class="btn small" type="button" data-box="block">Block</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Lengths</h2>
+        <ol id="pl-walls" class="list marks"></ol>
+        <dl id="pl-totals" class="totals"></dl>
+      </div>
+      <div class="card">
+        <h2>Plan details</h2>
+        <label class="check"><input type="checkbox" id="pl-stage"> Centre line and plaster line (audience at the bottom)</label>
+        <div class="row wrap">
+          <button id="pl-lines" class="btn small" type="button">Set the lines</button>
+          <button id="pl-rotate" class="btn small" type="button">Turn the plan</button>
+        </div>
+        <div class="row wrap">
+          <label class="grow">Title <input id="pl-name" autocomplete="off"></label>
+          <label class="grow">Project <input id="pl-project" list="projects" autocomplete="off" placeholder="None"></label>
+        </div>
+        <label>Note <input id="pl-note" autocomplete="off"></label>
+        <div class="row wrap gap">
+          <button id="pl-copy" class="btn" type="button">Make a copy</button>
+          <button id="pl-delete" class="btn danger" type="button">Delete plan</button>
+        </div>
+        <p class="muted small">Plans stay on this device. Their readings also go in History, and are shared if the plan has a project.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- History -->
   <section id="tab-history" class="tab" hidden aria-labelledby="t-history">
     <div class="seg" role="group" aria-label="Show">
@@ -290,6 +405,7 @@
 <nav class="tabs" role="tablist">
   <button id="t-measure" role="tab" data-tab="measure" aria-selected="true">Measure</button>
   <button id="t-tools" role="tab" data-tab="tools" aria-selected="false">Tools</button>
+  <button id="t-plans" role="tab" data-tab="plans" aria-selected="false">Plans</button>
   <button id="t-history" role="tab" data-tab="history" aria-selected="false">History</button>
   <button id="t-settings" role="tab" data-tab="settings" aria-selected="false">Settings</button>
 </nav>
@@ -383,6 +499,36 @@
     <div class="row end"><button id="ar-done" class="btn go" type="button">Done</button></div>
   </div>
 </section>
+
+<section id="p3" class="live" hidden aria-label="Room in 3D">
+  <div class="live-top">
+    <button id="p3-close" class="btn small" type="button">Close</button>
+    <div class="seg dark" role="group" aria-label="View"><button id="p3-turn" type="button" aria-pressed="true">Turn it</button><button id="p3-walk" type="button" aria-pressed="false">Walk in</button></div>
+    <label class="check"><input type="checkbox" id="p3-labels" checked> Sizes</label>
+    <button id="p3-save" class="btn small" type="button">Save image</button>
+  </div>
+  <div class="live-stage">
+    <canvas id="p3-canvas"></canvas>
+    <canvas id="p3-overlay"></canvas>
+    <div id="p3-pad" class="pad" hidden>
+      <button type="button" data-go="forward" aria-label="Forward">▲</button>
+      <button type="button" data-go="left" aria-label="Turn left">◀</button>
+      <button type="button" data-go="back" aria-label="Back">▼</button>
+      <button type="button" data-go="right" aria-label="Turn right">▶</button>
+    </div>
+  </div>
+  <div class="live-bottom p3-bottom"><p id="p3-hint" role="status"></p></div>
+</section>
+
+<dialog id="phdlg">
+  <form method="dialog">
+    <h2>Photo of this wall</h2>
+    <label class="btn go file-btn">Take or choose a photo<input id="phdlg-file" type="file" accept="image/*"></label>
+    <p id="phdlg-none" class="muted">Photos you've measured on show up here too.</p>
+    <div id="phdlg-list" class="photo-pick"></div>
+    <div class="row end"><button value="cancel" class="btn" type="submit">Cancel</button></div>
+  </form>
+</dialog>
 
 <div id="print-area" aria-hidden="true"></div>
 <style id="print-page"></style>

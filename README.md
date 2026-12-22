@@ -40,6 +40,8 @@ the new PDF; a test fails if the PDF is out of date.
   (starred ones are left out), then delete or export. CSV export uses the same columns as the Android app.
 - **Print** from History (everything shown, a selection, or one measurement) and from a tool's result:
   a full page, a receipt or labels. See [Printing](#printing).
+- **Plans**: a room plan or theatre groundplan that fits itself to your readings, with a 3D view and
+  printing to scale. See [Plans](#plans).
 - **Photos** under History: put your readings on a photo, live camera pinning, and AR. See [Photos](#photos).
 - The measure's reference edge and display unit, from Settings.
 - Speak readings, vibrate, keep the screen on.
@@ -110,6 +112,25 @@ Open **History → Photos**.
 - **AR** shows on Android phones that have Google Play Services for AR. Pins stay fixed in the room as you
   walk around: put the ring on the laser dot and take the reading. Chrome doesn't give the page the camera
   picture in AR, so there's no recognition, dot finding or Snap there; the readings go to History.
+
+## Plans
+
+- **Start** from a rectangle, L or T, from a theatre layout (proscenium, thrust, black box), by tapping out a
+  shape, or by tracing a picture of an existing flat plan. Tracing is by hand; a photo of a room can't be
+  turned into a plan automatically.
+- **Measure** the walls one after another. Measured walls keep their exact length, square corners stay square
+  and unmeasured walls follow. If the readings can't all be true, the walls lean and the plan says so.
+- **Doors, windows, openings, nooks and open edges** go on walls; **platforms, stairs, flats, drapes and blocks**
+  go on the floor. With the centre and plaster lines on, pieces are placed from those (SL/SR, US/DS), with the
+  audience at the bottom of the page.
+- **3D** is drawn from the same numbers with plain WebGL (`js/plan3d.js`), so it works offline: turn the room, or
+  walk through it at eye height.
+- **Print to scale** on Letter or A4 with a scale bar and a table of lengths, or save an image.
+- **Photos** can be attached to the wall they show.
+- Plans are kept in this browser (localStorage) and aren't shared through the Sheet. Their readings are
+  ordinary History entries, so those are shared when the plan has a project.
+
+`js/plan.js` has the data and the maths (tested in `test/plan.test.mjs`), `js/plan-ui.js` the screen.
 
 ## Pairing links
 

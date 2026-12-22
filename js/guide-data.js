@@ -37,6 +37,19 @@ export default {
       ],
     },
     {
+      key: 'plans',
+      tab: 'Plans',
+      title: 'Room plans and theatre groundplans',
+      steps: [
+        ['Start a plan', '**Plans**, then pick the closest shape. The theatre layouts (proscenium, thrust, black box) come with a centre line and a plaster line. Or use **Draw your own shape**, or **Trace a picture of a plan**: tap round the corners on a photo or screenshot of a flat drawing.'],
+        ['Measure round the room', 'The blue wall is waiting. Shoot along it corner to corner and press the button: the length goes on, the plan fits itself, and the next wall turns blue. Tap any wall to do it out of order. **~** marks a length that is only sketched.'],
+        ['Add doors, windows and set pieces', 'Tap a wall, then **Add door**, **Add window** or **Add opening**, and measure each size. **Add to the room** has platforms, stairs, flats, drapes and blocks. Drag them into place, or measure from the centre and plaster lines.'],
+        ['Look at it in 3D', '**See it in 3D**: drag to turn the room, or **Walk in** to stand in it at eye height. Hold the arrows to move; you can step up on low platforms and climb stairs.'],
+        ['Print to scale', '**Print to scale** picks the largest usual scale that fits the page. Print at 100% and check the bar with a ruler. The lengths print on the next page.'],
+        ['Good to know', 'If readings can\'t all be true, the plan says which walls to check. Plans stay on this device; their readings go in History and are shared with the project. The plan is a guide: check critical sizes before you cut.'],
+      ],
+    },
+    {
       key: 'history',
       tab: 'History & print',
       title: 'History, printing and photos',
