@@ -82,7 +82,7 @@ export function splitFrames(bytes) {
  * { type: 'distance', mm, unit } | { type: 'error', code } | { type: 'settings', reference, unit, battery }
  * | { type: 'angle', x, y } | { type: 'info', firmware, model } | { type: 'other' }
  */
-export function readFrame(f) {
+export function readFrame(f, { unit } = {}) {
   const b = f.bytes;
   if (f.kind === 'json') {
     try {
@@ -97,11 +97,13 @@ export function readFrame(f) {
     return { type: 'other' };
   }
   const p = b.subarray(5, b.length - (f.kind === 'long8' ? 1 : 2));
-  if (b[1] === 0x04 && p.length === 28) return readBlock28(b[2], p);
+  if (b[1] === 0x04 && p.length === 28) return readBlock28(b[2], p, unit);
   if (b[1] === 0x04 && b[2] === 0x01 && p.length >= 7) {
     const raw = (p[p.length - 3] << 16) | (p[p.length - 2] << 8) | p[p.length - 1];
     return { type: 'distance', mm: raw / 100, unit: p[0] };
   }
+  // BLM-100R: [battery %, mode, unit, reference, 0]
+  if (b[1] === 0x02 && b[2] === 0x02 && p.length === 5) return { type: 'settings', battery: p[0], mode: p[1], unit: p[2], reference: p[3] };
   if (b[1] === 0x02 && b[2] === 0x02 && p.length >= 3) return { type: 'settings', battery: p[0], reference: p[1], unit: p[2] };
   if (b[1] === 0x02 && b[2] === 0x01 && p.length >= 4) {
     const angle = (hi, lo) => ((hi >> 4) & 1 ? 1 : -1) * (((hi & 0x0f) << 8) | lo) / 10;
@@ -111,19 +113,30 @@ export function readFrame(f) {
 }
 
 /**
- * The BLM-100R's 28-byte measure block (F1 04 <mode> 00 1C …). Slots 1-3 hold lengths packed as
- * [32nds of an inch, inches, feet (2 bytes, high first)]; in the captured frames slot 3 was always
- * slot 1 + slot 2, the line the measure shows largest. Bytes 16-23 didn't change (mode/unit, not yet decoded).
- * Returns { type: 'lengths', mode, values: [mm…], mm } with mm the last length, or { type: 'other' }.
+ * The BLM-100R's 28-byte measure block (F1 04 <mode> 00 1C …), captured from a real BLM-100R.
+ * Slots 1-3 hold lengths; slot 3 is the line the measure shows largest (slot 1 + slot 2 in addition mode).
+ * Byte 16 says how they're stored:
+ *   0: [32nds of an inch, inches, feet (2 bytes, high first)]  (feet + inch units)
+ *   n: a whole number, high byte first, with n decimals, in the measure's unit (3 = millimetres when in metres)
+ * unit is the measure's unit code from its settings frame (1 m, 2 ft, 3 in), if known.
+ * Returns { type: 'lengths', mode, values: [mm…], mm } with mm the last length, or { type: 'other', note }.
  */
-export function readBlock28(mode, p) {
+export function readBlock28(mode, p, unit) {
+  const enc = p[16];
+  const per = { 1: 1000, 2: 304.8, 3: 25.4 }[unit] ?? (enc === 3 ? 1000 : null); // mm per unit
+  if (enc !== 0 && !per) return { type: 'other', note: `measure block in unit ${unit ?? '?'} with ${enc} decimals isn't known yet` };
   const values = [];
   for (let k = 0; k < 4; k++) {
-    const [f32, inch, ftHi, ftLo] = p.subarray(k * 4, k * 4 + 4);
-    if (!(f32 | inch | ftHi | ftLo)) continue;
-    if (f32 >= 32 || inch >= 12) return { type: 'other', note: `block slot ${k} isn't feet/inches/32nds` };
-    const inches = ((ftHi << 8) | ftLo) * 12 + inch + f32 / 32;
-    values.push(Math.round(inches * 2540) / 100);
+    const [a, b, c, d] = p.subarray(k * 4, k * 4 + 4);
+    if (!(a | b | c | d)) continue;
+    let mm;
+    if (enc === 0) {
+      if (a >= 32 || b >= 12) return { type: 'other', note: `block slot ${k} isn't feet/inches/32nds` };
+      mm = (((c << 8) | d) * 12 + b + a / 32) * 25.4;
+    } else {
+      mm = ((a * 2 ** 24) + (b << 16) + (c << 8) + d) / 10 ** enc * per;
+    }
+    values.push(Math.round(mm * 100) / 100);
   }
   if (!values.length) return { type: 'other', note: 'empty measure block' };
   return { type: 'lengths', mode, values, mm: values[values.length - 1] };
