@@ -2,7 +2,7 @@
 // live camera. app.js hands in what it shares (settings, history, toasts and dialogs) through initPhotos.
 import { formatLength, otherSystem, parseLength } from './units.js';
 import {
-  photoStore, newSheet, newMark, middleLine, hitTest, moveMark, drawMarks, markRows, markTitle, sheetSummary,
+  photoStore, newSheet, newMark, middleLine, hitTest, moveMark, drawMarks, markRows, markTitle, sheetSummary, measured, markNumber,
   prepareImage, loadBitmap, annotatedBlob, photoFileName, clampPt,
 } from './photos.js';
 import { findLaserDot, PinTracker, objectAt, loadDetector } from './live.js';
@@ -14,7 +14,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** The photo open in the editor. */
-const ed = { sheet: null, image: null, thumb: null, bmp: null, selectedId: null, waitingId: null, drag: null, saveTimer: 0 };
+const ed = { sheet: null, image: null, thumb: null, bmp: null, selectedId: null, waitingId: null, drag: null, saveTimer: 0, arrow: false };
 
 export function initPhotos(shared) {
   A = shared;
@@ -95,7 +95,7 @@ export async function openSheet(id) {
   const rec = await photoStore.get(id);
   if (!rec) { A.toast('That photo is no longer on this device.'); return; }
   const { image, thumb, ...sheet } = rec;
-  Object.assign(ed, { sheet, image, thumb, bmp: await loadBitmap(image), selectedId: null, waitingId: null, drag: null });
+  Object.assign(ed, { sheet, image, thumb, bmp: await loadBitmap(image), selectedId: null, waitingId: null, drag: null, arrow: false });
   if (A.tab() !== 'history') A.showTab('history');
   if (view !== 'photos') showView('photos');
   $('pe-name').value = sheet.title; $('pe-project').value = sheet.project; $('pe-note').value = sheet.note;
@@ -121,25 +121,40 @@ function renderEditor() {
   const f = A.fmt();
   const sel = selected();
   const waiting = sh.marks.find((m) => m.id === ed.waitingId);
-  const n = (m) => sh.marks.indexOf(m) + 1;
-  $('pe-guide').textContent = waiting ? `Line ${n(waiting)} is waiting. Take a reading, tap a recent one below, or type it.`
+  const n = (m) => markNumber(sh.marks, m);
+  const len = sel && measured(sel);
+  $('pe-guide').textContent = ed.arrow ? 'Drag from where the words go to the thing you want to point at.' : waiting ? `Line ${n(waiting)} is waiting. Take a reading, tap a recent one below, or type it.`
     : sel ? `${markTitle(sel, n(sel) - 1)} is selected. Drag it or its ends to move it.`
     : sh.marks.length ? 'Drag across the photo for another line, or tap one to change it. A reading with nothing waiting adds a line you can drag into place.'
     : 'Drag across the photo from one end of what you measured to the other, then take the reading.';
   $('pe-tools').hidden = !sel;
+  for (const id of ['pe-type', 'pe-retake']) $(id).hidden = !len;
+  $('pe-flip').hidden = sel?.kind !== 'arrow';
+  $('pe-label').textContent = len ? 'Label' : 'Words';
   if (sel) $('pe-retake').textContent = ed.waitingId === sel.id ? 'Waiting…' : 'Retake';
   const rec = A.recent.list().slice(0, 6);
-  $('pe-chips').innerHTML = `<button type="button" class="btn small" id="pe-add">Add a line</button>`
-    + (rec.length && (waiting || sel) ? rec.map((r, i) => `<button type="button" class="chip" data-recent="${i}">${esc(formatLength(r.mm, f))}</button>`).join('') : '');
+  $('pe-chips').innerHTML = `<button type="button" class="btn small" id="pe-add">Add a line</button><button type="button" class="btn small" id="pe-arrow" aria-pressed="${ed.arrow}">Arrow</button><button type="button" class="btn small" id="pe-text">Note</button>`
+    + (rec.length && (waiting || len) ? rec.map((r, i) => `<button type="button" class="chip" data-recent="${i}">${esc(formatLength(r.mm, f))}</button>`).join('') : '');
   $('pe-add').onclick = () => { const l = middleLine(sh.marks.length); const m = newMark('line', l.a, l.b); sh.marks.push(m); ed.selectedId = ed.waitingId = m.id; changed(); };
+  $('pe-arrow').onclick = () => { ed.arrow = !ed.arrow; ed.selectedId = null; renderEditor(); };
+  $('pe-text').onclick = async () => {
+    const r = await A.ask({ title: 'Add a note', fields: [{ id: 'label', label: 'What it says', placeholder: 'Cut this side only' }], ok: 'Add' });
+    if (!r?.label.trim() || ed.sheet !== sh) return;
+    const m = newMark('note', { x: 0.5, y: 0.2 + (sh.marks.filter((x) => x.kind === 'note').length % 7) * 0.08 }, null, { label: r.label.trim() });
+    sh.marks.push(m); ed.arrow = false; ed.selectedId = m.id;
+    A.toast('Drag the note to where it belongs.');
+    changed();
+  };
   $('pe-chips').querySelectorAll('[data-recent]').forEach((b) => b.addEventListener('click', () => {
     const r = A.recent.list()[Number(b.dataset.recent)];
-    if (r) fill(waiting || sel, r.mm, { typed: r.typed, device: r.device });
+    if (r) fill(waiting || (len ? sel : null), r.mm, { typed: r.typed, device: r.device });
   }));
-  $('pe-marks').innerHTML = sh.marks.map((m, i) => `<li class="${m.id === ed.selectedId ? 'sel' : ''}"><button type="button" class="mark-row" data-pick="${m.id}">
-      <span class="badge${m.mm == null ? ' wait' : ''}">${i + 1}</span>
+  $('pe-marks').innerHTML = sh.marks.map((m) => (!measured(m) ? `<li class="${m.id === ed.selectedId ? 'sel' : ''}"><button type="button" class="mark-row" data-pick="${m.id}">
+      <span class="badge note" aria-hidden="true">${m.kind === 'arrow' ? '→' : 'T'}</span>
+      <span class="grow"><span>${esc(m.label || 'No words')}</span><span class="line">${m.kind === 'arrow' ? 'arrow' : 'note'}</span></span></button></li>` : `<li class="${m.id === ed.selectedId ? 'sel' : ''}"><button type="button" class="mark-row" data-pick="${m.id}">
+      <span class="badge${m.mm == null ? ' wait' : ''}">${n(m)}</span>
       <span class="grow"><span class="v">${m.mm == null ? 'Waiting' : esc(formatLength(m.mm, f))}</span>${A.settings.get().showSecondUnit && m.mm != null ? ` <span class="when">${esc(otherSystem(m.mm, f))}</span>` : ''}
-      <span class="line">${esc([m.label, m.object && m.object !== m.label ? m.object : '', m.typed ? 'typed' : '', m.kind === 'pin' ? 'point' : ''].filter(Boolean).join(' · '))}</span></span></button></li>`).join('');
+      <span class="line">${esc([m.label, m.object && m.object !== m.label ? m.object : '', m.typed ? 'typed' : '', m.kind === 'pin' ? 'point' : ''].filter(Boolean).join(' · '))}</span></span></button></li>`)).join('');
   $('pe-marks-empty').hidden = sh.marks.length > 0;
   $('pe-marks').querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => { ed.selectedId = ed.selectedId === b.dataset.pick ? null : b.dataset.pick; renderEditor(); }));
 }
@@ -178,7 +193,7 @@ function bindEditor() {
     if (!ed.sheet) return;
     const { px, w, h } = at(e);
     const frac = clampPt({ x: px.x / w, y: px.y / h });
-    const hit = hitTest(ed.sheet.marks, px, w, h, { selectedId: ed.selectedId, reach: e.pointerType === 'mouse' ? 12 : 22 });
+    const hit = ed.arrow ? null : hitTest(ed.sheet.marks, px, w, h, { selectedId: ed.selectedId, reach: e.pointerType === 'mouse' ? 12 : 22 });
     c.setPointerCapture(e.pointerId);
     if (hit) {
       ed.selectedId = hit.mark.id;
@@ -203,9 +218,11 @@ function bindEditor() {
     const { px } = at(e);
     if (d.kind === 'draw') {
       if (Math.hypot(px.x - d.startPx.x, px.y - d.startPx.y) < 14) { ed.selectedId = null; renderEditor(); return; }
-      const m = newMark('line', d.a, d.b);
+      const m = newMark(ed.arrow ? 'arrow' : 'line', d.a, d.b);
       ed.sheet.marks.push(m);
-      ed.selectedId = ed.waitingId = m.id;
+      ed.selectedId = m.id;
+      if (ed.arrow) { ed.arrow = false; changed(); editLabel(m); return; }
+      ed.waitingId = m.id;
       changed();
       return;
     }
@@ -216,14 +233,8 @@ function bindEditor() {
   window.addEventListener('resize', () => { if (ed.sheet && !$('ph-edit').hidden) drawEditor(); });
 
   $('pe-back').addEventListener('click', closeEditor);
-  $('pe-label').addEventListener('click', async () => {
-    const m = selected(); if (!m) return;
-    const r = await A.ask({ title: 'Label', fields: [{ id: 'label', label: 'What was measured', value: m.label, placeholder: m.object ? cap(m.object) : 'Flat 3 width' }], ok: 'Save' });
-    if (!r) return;
-    m.label = r.label.trim();
-    if (m.entryId) updateEntry(m.entryId, { label: m.label });
-    changed();
-  });
+  $('pe-label').addEventListener('click', () => editLabel(selected()));
+  $('pe-flip').addEventListener('click', () => { const m = selected(); if (m?.kind !== 'arrow') return; [m.a, m.b] = [m.b, m.a]; changed(); });
   $('pe-type').addEventListener('click', async () => {
     const m = selected(); if (!m) return;
     const unit = A.settings.get().unit;
@@ -268,6 +279,19 @@ function bindEditor() {
   });
 }
 
+async function editLabel(m) {
+  if (!m) return;
+  const r = await A.ask(measured(m)
+    ? { title: 'Label', fields: [{ id: 'label', label: 'What was measured', value: m.label, placeholder: m.object ? cap(m.object) : 'Flat 3 width' }], ok: 'Save' }
+    : { title: m.kind === 'arrow' ? 'Arrow' : 'Note', fields: [{ id: 'label', label: m.kind === 'arrow' ? 'Words at the arrow (optional)' : 'What it says', value: m.label, placeholder: 'Cut this side only' }], ok: 'Save' });
+  if (!r || !ed.sheet?.marks.includes(m)) return;
+  const label = r.label.trim();
+  if (m.kind === 'note' && !label) { A.toast('A note needs some words. Use Delete to remove it.'); return; }
+  m.label = label;
+  if (m.entryId) updateEntry(m.entryId, { label: m.label });
+  changed();
+}
+
 /** Puts a length on a mark and saves it to History, or updates the History entry it already has. */
 function fill(m, mm, { typed = false, device = '' } = {}) {
   if (!m) return;
@@ -283,7 +307,7 @@ function linkEntry(m, sheet) {
   if (existing) {
     updateEntry(m.entryId, { inputs: [m.mm], typed: [m.typed], device: m.device, photo: sheet.id });
   } else {
-    const e = A.history.add({ tool: 'DISTANCE', inputs: [m.mm], typed: [m.typed], project: sheet.project, device: m.device, label: m.label || cap(m.object || '') || `${sheet.title || 'Photo'} #${sheet.marks.indexOf(m) + 1}`, photo: sheet.id });
+    const e = A.history.add({ tool: 'DISTANCE', inputs: [m.mm], typed: [m.typed], project: sheet.project, device: m.device, label: m.label || cap(m.object || '') || `${sheet.title || 'Photo'} #${markNumber(sheet.marks, m)}`, photo: sheet.id });
     m.entryId = e.id;
     if (sheet.project) A.syncSoon();
   }

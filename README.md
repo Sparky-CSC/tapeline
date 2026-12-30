@@ -24,6 +24,22 @@ tools and look through history.
    phone** under the reading fires it from the screen.
 3. Press the button on the measure. Each reading shows on **Measure** and is saved to **History**.
 
+## Marking out
+
+**Tools → Mark out** works out where marks go and guides the measure to each one.
+
+- **Share out a space**: how many items, how wide each is, and what happens at the ends (the same gap, half a
+  gap, or items touching both ends). Mark centers, near edges or both edges.
+- **Every so far**: a mark at a set spacing, with its own distance to the first one.
+- **Start marking**: aim at the wall, slide the measure and take readings. Each says how far to move, and turns
+  green (with three buzzes, or spoken) within the tolerance you picked. Your place is kept if the page reloads.
+- **Print the marks** prints the list, a receipt, or a label for each mark.
+
+Readings taken while marking out aren't saved to History.
+
+The angle tools take a typed angle or read it from the phone laid flat along the measure (`js/tilt.js`). A
+phone's tilt is good to about half a degree, which is about 2 inches in 20 feet.
+
 ## Built-in guide
 
 The **Guide** button at the top (and **Settings → Guide**) opens step-by-step help: getting started, measuring,
@@ -37,8 +53,10 @@ the new PDF; a test fails if the PDF is out of date.
 
 - Live readings in ft-in with fractions, feet, inches, m, cm or mm, with the other system underneath.
 - **Tools** that fill from successive shots, with a diagram of where to stand and shoot: add up,
-  difference, area, room volume, wall area, triangle, two- and three-shot heights, circle. Any shot can be
-  retaken or typed in.
+  difference, area, room volume, wall area, triangles, trapezoid, two- and three-shot heights, circle, cylinder,
+  diagonal (for squaring a frame), slope, and heights from an angle. Any shot can be retaken or typed in.
+- **Mark out**: share a space out evenly or put a mark every so far, then follow live "closer" and "farther"
+  guidance to each one. See [Marking out](#marking-out).
 - **History** with labels, notes, projects, stars and search. Select all, or everything older than 30 days
   (starred ones are left out), then delete or export. CSV export uses the same columns as the Android app.
 - **Print** from History (everything shown, a selection, or one measurement) and from a tool's result:
@@ -97,6 +115,7 @@ Open **History → Photos**.
   press the measure's button: the reading fills that line. Or tap a recent reading, or type one. A reading
   that comes in with no line waiting adds a line across the middle for you to drag into place. Tap a line
   to label it, retake it, type it or delete it, and drag it or its ends to move it.
+- **Arrow** and **Note** put words on the photo without a measurement.
 - Each reading on a photo is also saved in History, with the photo's project, so it's shared like any other
   measurement. The photos themselves stay on this device; they're not in the shared Sheet.
 - **Save image** shares or downloads the photo with the measurements drawn on. **Print** prints the photo

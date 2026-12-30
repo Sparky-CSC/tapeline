@@ -12,8 +12,9 @@ export const COLORS = { tape: '#f4c21b', ink: '#26292c', white: '#ffffff', wait:
 
 /**
  * Sheet: { id, at, updated, title, project, note, w, h, marks: [Mark], image: Blob, thumb: Blob }.
- * Mark: { id, kind: 'line' | 'pin', a: {x, y}, b: {x, y} (lines only), mm (null while waiting), typed,
+ * Mark: { id, kind: 'line' | 'pin' | 'arrow' | 'note', a: {x, y}, b: {x, y} (lines, and arrows' tips), mm (null while waiting), typed,
  *         label, object, device, entryId, at }.
+ * Arrows and notes carry only a label: they have no length, no number and no History entry.
  */
 export function newSheet({ title = '', project = '', w, h, now = Date.now() } = {}) {
   return { id: uid(), at: now, updated: now, title, project, note: '', w, h, marks: [] };
@@ -21,10 +22,15 @@ export function newSheet({ title = '', project = '', w, h, now = Date.now() } = 
 
 export function newMark(kind, a, b, extra = {}) {
   const m = { id: uid(), kind, a: clampPt(a), mm: null, typed: false, label: '', object: '', device: '', entryId: '', at: Date.now(), ...extra };
-  if (kind === 'line') m.b = clampPt(b);
+  if (kind === 'line' || kind === 'arrow') m.b = clampPt(b);
   else delete m.b;
   return m;
 }
+
+/** True for the marks that hold a length; false for arrows and notes. */
+export const measured = (m) => m.kind !== 'arrow' && m.kind !== 'note';
+/** A mark's number on the photo, counting only the ones with a length. */
+export const markNumber = (marks, m) => marks.filter(measured).indexOf(m) + 1;
 
 const uid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 export const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -56,28 +62,31 @@ export function distToSegment(p, a, b) {
 export function hitTest(marks, p, w, h, { selectedId = null, reach = 22 } = {}) {
   const px = (q) => ({ x: q.x * w, y: q.y * h });
   const sel = marks.find((m) => m.id === selectedId);
-  if (sel?.kind === 'line') {
+  if (sel?.b) {
     for (const part of ['a', 'b']) if (Math.hypot(p.x - sel[part].x * w, p.y - sel[part].y * h) <= reach) return { mark: sel, part };
   }
   let best = null, bestD = Infinity;
   for (const m of marks) {
     const pa = px(m.a);
     let d;
-    if (m.kind === 'line') {
+    if (m.b) {
       const pb = px(m.b), mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
       d = Math.min(distToSegment(p, pa, pb), Math.hypot(p.x - mid.x, p.y - mid.y) - 12);
+    } else if (m.kind === 'note') {
+      // The words run out to both sides of the point.
+      d = Math.hypot(Math.max(0, Math.abs(p.x - pa.x) - Math.min(100, (m.label || '').length * 4)), p.y - pa.y);
     } else {
       d = Math.min(Math.hypot(p.x - pa.x, p.y - pa.y), Math.hypot(p.x - pa.x, p.y - (pa.y - 22)) - 12);
     }
     if (d < bestD) { bestD = d; best = m; }
   }
-  return best && bestD <= reach ? { mark: best, part: best.kind === 'pin' ? 'a' : 'body' } : null;
+  return best && bestD <= reach ? { mark: best, part: best.b ? 'body' : 'a' } : null;
 }
 
 /** Moves a mark (or one end of a line) by dx, dy in fractions, keeping it on the picture. */
 export function moveMark(m, part, dx, dy) {
   if (part === 'a' || part === 'b') { m[part] = clampPt({ x: m[part].x + dx, y: m[part].y + dy }); return m; }
-  const pts = m.kind === 'line' ? [m.a, m.b] : [m.a];
+  const pts = m.b ? [m.a, m.b] : [m.a];
   // Whole mark: don't let either end fall off the edge.
   const minX = Math.min(...pts.map((q) => q.x)), maxX = Math.max(...pts.map((q) => q.x));
   const minY = Math.min(...pts.map((q) => q.y)), maxY = Math.max(...pts.map((q) => q.y));
@@ -88,11 +97,11 @@ export function moveMark(m, part, dx, dy) {
 }
 
 export const markValue = (m, fmt) => (m.mm == null ? 'Waiting…' : formatLength(m.mm, fmt));
-export const markTitle = (m, i) => m.label || m.object || `Measurement ${i + 1}`;
+export const markTitle = (m, i) => m.label || m.object || { arrow: 'Arrow', note: 'Note' }[m.kind] || `Measurement ${i + 1}`;
 
 /** Rows for the table under a printed photo, and for the list beside the editor. */
 export function markRows(sheet, fmt, { second = true } = {}) {
-  return sheet.marks.map((m, i) => ({
+  return sheet.marks.filter(measured).map((m, i) => ({
     n: i + 1,
     label: m.label || '',
     object: m.object || '',
@@ -122,7 +131,40 @@ export function photoFileName(sheet, d = new Date(sheet.updated || Date.now())) 
  * s is the stroke scale: 1 on screen, bigger for a full-size export so the marks look the same.
  */
 export function drawMarks(ctx, sheet, w, h, fmt, { s = 1, selectedId = null, waitingId = null } = {}) {
-  sheet.marks.forEach((m, i) => drawMark(ctx, m, m.n ?? i + 1, w, h, fmt, { s, selected: m.id === selectedId, waiting: m.id === waitingId || m.mm == null }));
+  for (const m of sheet.marks) if (!measured(m)) drawNote(ctx, m, w, h, { s, selected: m.id === selectedId });
+  sheet.marks.filter(measured).forEach((m, i) => drawMark(ctx, m, m.n ?? i + 1, w, h, fmt, { s, selected: m.id === selectedId, waiting: m.id === waitingId || m.mm == null }));
+}
+
+/** An arrow (its words sit at the tail) or a note on its own. */
+function drawNote(ctx, m, w, h, { s, selected }) {
+  const a = { x: m.a.x * w, y: m.a.y * h };
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (m.kind === 'arrow') {
+    const b = { x: m.b.x * w, y: m.b.y * h };
+    const ang = Math.atan2(b.y - a.y, b.x - a.x), head = Math.min(18 * s, Math.max(8 * s, Math.hypot(b.x - a.x, b.y - a.y) / 2));
+    const path = () => {
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      for (const side of [-0.5, 0.5]) { ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - Math.cos(ang + side) * head, b.y - Math.sin(ang + side) * head); }
+    };
+    path(); ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 8 * s; ctx.stroke();
+    path(); ctx.strokeStyle = COLORS.white; ctx.lineWidth = 4 * s; ctx.stroke();
+    if (selected) for (const q of [a, b]) {
+      ctx.beginPath(); ctx.arc(q.x, q.y, 11 * s, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fill(); ctx.lineWidth = 2.5 * s; ctx.strokeStyle = COLORS.tape; ctx.stroke();
+    }
+  }
+  if (m.label) {
+    ctx.font = `700 ${14 * s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    const text = ellipsize(ctx, m.label, Math.min(260 * s, w - 24 * s));
+    const bw = ctx.measureText(text).width + 18 * s, bh = 26 * s;
+    const x = Math.max(2 * s, Math.min(w - bw - 2 * s, a.x - bw / 2)), y = Math.max(2 * s, Math.min(h - bh - 2 * s, a.y - bh / 2));
+    ctx.fillStyle = COLORS.white; roundRect(ctx, x, y, bw, bh, 6 * s); ctx.fill();
+    ctx.lineWidth = (selected ? 3 : 2) * s; ctx.strokeStyle = selected ? COLORS.tape : COLORS.ink; ctx.stroke();
+    ctx.fillStyle = COLORS.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 9 * s, y + bh / 2 + 0.5 * s);
+  }
+  ctx.restore();
 }
 
 function drawMark(ctx, m, n, w, h, fmt, { s, selected, waiting }) {
