@@ -95,7 +95,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 
 const STATE_TEXT = {
   idle: 'Connect', connecting: 'Connecting…', reconnecting: 'Reconnecting…', pairing: 'Pairing…',
-  connected: 'Connected', 'needs-pairing': 'Connect', rejected: 'Connect',
+  connected: 'Connected', 'needs-pairing': 'Connect', rejected: 'Connect', unsupported: 'Connect',
 };
 
 laser.addEventListener('state', async (e) => {
@@ -109,6 +109,7 @@ laser.addEventListener('state', async (e) => {
   if (state === 'connecting') line = 'Turn the measure on if it is off.';
   if (state === 'reconnecting') line = 'Lost the measure. Trying again while this page is open. It may have turned itself off.';
   if (state === 'pairing') line = 'Pairing takes a few seconds.';
+  if (state === 'unsupported') { line = detail; toast(detail, 8000); }
   $('conn-detail').textContent = line;
   keepAwake(state === 'connected');
   renderDeviceSettings();
@@ -133,7 +134,7 @@ $('shoot').addEventListener('click', async () => {
 
 $('conn').addEventListener('click', async () => {
   if (!bluetoothAvailable()) { toast("This browser can't use Bluetooth. Use Chrome on Android, Windows, Mac or a Chromebook."); return; }
-  if (laser.state === 'idle' || laser.state === 'needs-pairing' || laser.state === 'rejected') return pickAndConnect(false);
+  if (['idle', 'needs-pairing', 'rejected', 'unsupported'].includes(laser.state)) return pickAndConnect(false);
   const yes = await ask({ title: 'Disconnect the measure?', text: 'You can connect again any time.', ok: 'Disconnect' });
   if (yes) { await laser.disconnect(); deviceName = ''; }
 });

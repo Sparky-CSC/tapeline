@@ -122,23 +122,40 @@ class HueparLink {
     const server = await withTimeout(d.gatt.connect(), timeoutMs, 'Connection timed out');
     this.log.info('Connected');
     const svc = await server.getPrimaryService(HUEPAR.SERVICE).catch(() => null);
-    if (!svc) throw new NotHuepar('No AE30 service');
+    if (!svc) {
+      // List what the device does have (only services Tapeline asked Chrome for can be seen), for the log.
+      try {
+        for (const s of await server.getPrimaryServices()) {
+          const chars = await s.getCharacteristics().catch(() => []);
+          this.log.info(`Service ${label(s.uuid)}: ${chars.map((c) => `${label(c.uuid)}(${props(c.properties)})`).join(', ')}`);
+        }
+      } catch (e) { this.log.info(`Couldn't list services: ${e.message}`); }
+      throw new NotHuepar('No AE30 service');
+    }
     const chars = await svc.getCharacteristics().catch(() => []);
     this.log.info(`Service AE30: ${chars.map((c) => `${label(c.uuid)}(${props(c.properties)})`).join(', ')}`);
-    this.writeChar = await svc.getCharacteristic(HUEPAR.WRITE);
-    const notify = await svc.getCharacteristic(HUEPAR.NOTIFY);
-    notify.addEventListener('characteristicvaluechanged', (e) => {
-      const v = new Uint8Array(e.target.value.buffer.slice(e.target.value.byteOffset, e.target.value.byteOffset + e.target.value.byteLength));
-      this.log.add('RX', 'AE02', v);
-      this.packets.push(v);
-    });
-    await notify.startNotifications();
-    this.log.info('Notifications on for AE02');
+    // Commands go to AE01 when it's there, else the first characteristic that takes writes.
+    const writable = (c) => c.properties.write || c.properties.writeWithoutResponse;
+    this.writeChar = chars.find((c) => label(c.uuid) === 'AE01' && writable(c)) || chars.find(writable);
+    if (!this.writeChar) throw new Error('The measure has no characteristic Tapeline can write to');
+    this.log.info(`Commands go to ${label(this.writeChar.uuid)}`);
+    // Listen on every characteristic that notifies (AE02 on the S60; some models use AE04 or AE05).
+    const listening = chars.filter((c) => c.properties.notify || c.properties.indicate);
+    if (!listening.length) throw new Error('The measure has no characteristic that sends readings');
+    for (const c of listening) {
+      const where = label(c.uuid);
+      c.addEventListener('characteristicvaluechanged', (e) => {
+        const v = new Uint8Array(e.target.value.buffer.slice(e.target.value.byteOffset, e.target.value.byteOffset + e.target.value.byteLength));
+        this.log.add('RX', where, v);
+        this.packets.push(v);
+      });
+      try { await c.startNotifications(); this.log.info(`Notifications on for ${where}`); } catch (e) { this.log.error(`Couldn't listen on ${where}: ${e.message}`); }
+    }
   }
 
   write(data) {
     const run = async () => {
-      this.log.add('TX', 'AE01', data);
+      this.log.add('TX', label(this.writeChar.uuid), data);
       if (this.writeChar.writeValueWithoutResponse && this.writeChar.properties.writeWithoutResponse) await this.writeChar.writeValueWithoutResponse(data);
       else await this.writeChar.writeValue(data);
     };
@@ -165,7 +182,9 @@ export const bluetoothAvailable = () => typeof navigator !== 'undefined' && !!na
 
 /** Opens Chrome's chooser. With showAll, lists every nearby device in case the name filter misses it. */
 export async function chooseMeasure(showAll = false) {
-  const optionalServices = [UUID.XIAOMI, UUID.DATA, HUEPAR.SERVICE];
+  // Chrome only lets a page see services it named here, so a few common ones are listed for the Bluetooth log.
+  const optionalServices = [UUID.XIAOMI, UUID.DATA, HUEPAR.SERVICE, 0xae00, 0xffe0, 0xfff0, 0xffb0, 0xff00, 0xffd0, 0xfee7, 0x180a, 0x180f,
+    '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
   const names = ['XIAOJIANG', 'xiaojiang', 'Xiaojiang', 'LDM', 'BLM', 'Huepar', 'HUEPAR'];
   const opts = showAll
     ? { acceptAllDevices: true, optionalServices }
@@ -231,6 +250,11 @@ export class Laser extends EventTarget {
         const r = await this.hueparSession(device, quiet, failures, everConnected);
         if (r.done) return;
         if (r.notHuepar) {
+          if (looksLikeHuepar(device.name) && !candidates.some((p) => (p.ids || []).includes(device.id))) {
+            hueparDevices.remove(device.id);
+            this.setState('unsupported', `${device.name} didn't answer the way Huepar measures do. Copy the Bluetooth log in Settings and send it in so it can be added.`);
+            this.stopped = true; return;
+          }
           if (!candidates.length) { this.setState('needs-pairing'); this.stopped = true; return; }
         } else {
           if (r.connected) { everConnected = true; failures = 0; }
@@ -284,6 +308,11 @@ export class Laser extends EventTarget {
         throw new Error('Disconnected');
       } catch (e) {
         if (this.stopped || this.device !== device) break;
+        if (/no FE95 service|Missing measurement service/.test(e.message)) {
+          this.log.error(e.message);
+          this.setState('unsupported', `${device.name || 'This device'} isn't a laser measure Tapeline knows. Copy the Bluetooth log in Settings and send it in so it can be added.`);
+          this.stopped = true; return;
+        }
         this.log.error(`Connection dropped: ${e.message}`);
         failures++;
         if (quiet && !everConnected && failures >= 3) { this.stopped = true; this.setState('idle'); return; }
