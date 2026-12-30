@@ -345,6 +345,7 @@ export class Laser extends EventTarget {
       hueparDevices.add(device.id);
       this.huepar = link;
       this.settings = {};
+      this.hueparUnit = null;
       const name = device.name || 'Huepar measure';
       this.emit('info', { name, firmware: null, pairing: null });
       this.setState('connected');
@@ -367,9 +368,9 @@ export class Laser extends EventTarget {
         const split = splitFrames(buf);
         rest = split.rest;
         for (const f of split.frames) {
-          const m = readFrame(f);
-          this.log.add('PLAIN', link.layout === 'fff0' ? 'FFF1' : 'AE02', f.bytes, m.type === 'distance' ? `distance ${m.mm} mm` : m.type === 'error' ? `error ${m.code}` : m.type);
-          if (m.type === 'distance') {
+          const m = readFrame(f, { unit: this.hueparUnit });
+          this.log.add('PLAIN', link.layout === 'fff0' ? 'FFF1' : 'AE02', f.bytes, m.type === 'distance' ? `distance ${m.mm} mm` : m.type === 'lengths' ? `lengths ${m.values.join(' / ')} mm` : m.note ? `other (${m.note})` : m.type === 'error' ? `error ${m.code}` : m.type);
+          if (m.type === 'distance' || m.type === 'lengths') {
             const now = Date.now();
             // The same frame twice within a second is one shot sent twice.
             const key = Array.from(f.bytes).join(',');
@@ -379,6 +380,7 @@ export class Laser extends EventTarget {
           } else if (m.type === 'error') {
             this.emit('notice', { text: hueparErrorText(m.code) });
           } else if (m.type === 'settings') {
+            if (m.unit) this.hueparUnit = m.unit;
             if (m.reference === HUEPAR_REF.REAR) this.settings.reference = 0;
             else if (m.reference === HUEPAR_REF.FRONT) this.settings.reference = 1;
             if (m.unit === HUEPAR_UNIT.M) this.settings.unit = 0;
