@@ -10,6 +10,9 @@
  * From Mafketel's notes on the LDM-S60-BT protocol, checked against the samples there.
  */
 
+/** Second layout seen on the BLM-100R ("LDM-BLM-100R …"): service FFF0, readings on FFF1, commands to FFF2. */
+export const HUEPAR_FFF0 = { SERVICE: 0xfff0, NOTIFY: 0xfff1, WRITE: 0xfff2 };
+
 export const HUEPAR = { SERVICE: 0xae30, WRITE: 0xae01, NOTIFY: 0xae02 };
 
 /** Reference edge codes on the measure: 1 front, 2 middle, 3 rear. Units: 1 m, 2 ft, 3 in, 4 in fractions, 5 ft-in. */
@@ -115,3 +118,18 @@ export const hueparDevices = {
   },
   remove(id) { try { localStorage.setItem(KEY, JSON.stringify(this.list().filter((x) => x !== id))); } catch { /* storage blocked */ } },
 };
+
+/**
+ * Best guess at a reading sent as text, e.g. "2.142m", "7.03 ft", "2142mm" (unconfirmed for any model).
+ * Returns { mm } or null.
+ */
+export function readTextReading(bytes) {
+  if (!bytes.length || bytes.some((b) => (b < 0x20 || b > 0x7e) && b !== 0x0d && b !== 0x0a && b !== 0x09)) return null;
+  const text = String.fromCharCode(...bytes);
+  const m = text.match(/(-?\d+(?:[.,]\d+)?)\s*(mm|cm|m|ft|in|'|")/i);
+  if (!m) return null;
+  const n = parseFloat(m[1].replace(',', '.'));
+  const per = { mm: 1, cm: 10, m: 1000, ft: 304.8, "'": 304.8, in: 25.4, '"': 25.4 }[m[2].toLowerCase()];
+  const mm = Math.round(n * per * 100) / 100;
+  return Number.isFinite(mm) && mm > 0 && mm < 300000 ? { mm, text: text.trim() } : null;
+}

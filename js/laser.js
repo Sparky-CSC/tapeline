@@ -6,7 +6,7 @@ import {
   Inbox, MiAuth, PairingRejectedError, Sealer, parseFrame, valueOf, ATTR, describePayload,
   setCommand, customCommand, nextMsgId, unhex, hex, spacedHex,
 } from './proto.js';
-import { HUEPAR, HUEPAR_CMD, HUEPAR_REF, HUEPAR_UNIT, splitFrames, readFrame, hueparErrorText, hueparDevices, looksLikeHuepar } from './huepar.js';
+import { HUEPAR, HUEPAR_FFF0, readTextReading, HUEPAR_CMD, HUEPAR_REF, HUEPAR_UNIT, splitFrames, readFrame, hueparErrorText, hueparDevices, looksLikeHuepar } from './huepar.js';
 
 const UUID = { XIAOMI: 0xfe95, VERSION: 0x0004, UPNP: 0x0010, AVDTP: 0x0019, DATA: 0xfeb7, DATA_WRITE: 0xfea7, DATA_NOTIFY: 0xfea8 };
 const label = (u) => { const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.exec(u); return m ? m[1].toUpperCase() : u; };
@@ -121,7 +121,12 @@ class HueparLink {
     this.log.info(`Connecting to ${d.name || 'measure'}`);
     const server = await withTimeout(d.gatt.connect(), timeoutMs, 'Connection timed out');
     this.log.info('Connected');
-    const svc = await server.getPrimaryService(HUEPAR.SERVICE).catch(() => null);
+    let svc = await server.getPrimaryService(HUEPAR.SERVICE).catch(() => null);
+    this.layout = 'ae30';
+    if (!svc) {
+      svc = await server.getPrimaryService(HUEPAR_FFF0.SERVICE).catch(() => null);
+      this.layout = 'fff0';
+    }
     if (!svc) {
       // List what the device does have (only services Tapeline asked Chrome for can be seen), for the log.
       try {
@@ -130,13 +135,13 @@ class HueparLink {
           this.log.info(`Service ${label(s.uuid)}: ${chars.map((c) => `${label(c.uuid)}(${props(c.properties)})`).join(', ')}`);
         }
       } catch (e) { this.log.info(`Couldn't list services: ${e.message}`); }
-      throw new NotHuepar('No AE30 service');
+      throw new NotHuepar('No AE30 or FFF0 service');
     }
     const chars = await svc.getCharacteristics().catch(() => []);
-    this.log.info(`Service AE30: ${chars.map((c) => `${label(c.uuid)}(${props(c.properties)})`).join(', ')}`);
+    this.log.info(`Service ${this.layout.toUpperCase()}: ${chars.map((c) => `${label(c.uuid)}(${props(c.properties)})`).join(', ')}`);
     // Commands go to AE01 when it's there, else the first characteristic that takes writes.
     const writable = (c) => c.properties.write || c.properties.writeWithoutResponse;
-    this.writeChar = chars.find((c) => label(c.uuid) === 'AE01' && writable(c)) || chars.find(writable);
+    this.writeChar = chars.find((c) => ['AE01', 'FFF2'].includes(label(c.uuid)) && writable(c)) || chars.find(writable);
     if (!this.writeChar) throw new Error('The measure has no characteristic Tapeline can write to');
     this.log.info(`Commands go to ${label(this.writeChar.uuid)}`);
     // Listen on every characteristic that notifies (AE02 on the S60; some models use AE04 or AE05).
@@ -344,15 +349,26 @@ export class Laser extends EventTarget {
       this.emit('info', { name, firmware: null, pairing: null });
       this.setState('connected');
       connected = true;
-      link.write(HUEPAR_CMD.info()).catch(() => {});
+      // The FFF0 layout's commands aren't known yet, so nothing is sent to it unasked.
+      if (link.layout === 'ae30') link.write(HUEPAR_CMD.info()).catch(() => {});
+      else this.emit('notice', { text: `Connected to ${name}. This model is new to Tapeline: press the button on the measure. If no reading appears, copy the Bluetooth log in Settings and send it in.` });
       let rest = new Uint8Array(0), last = null;
       for await (const packet of link.packets) {
+        if (link.layout === 'fff0' && packet[0] !== 0xf1) {
+          const t = readTextReading(packet);
+          this.log.add('PLAIN', 'FFF1', packet, t ? `text "${t.text}" = ${t.mm} mm` : `not understood yet: "${Array.from(packet, (b) => (b >= 0x20 && b <= 0x7e ? String.fromCharCode(b) : '.')).join('')}"`);
+          if (t) {
+            const now = Date.now();
+            if (!(last && last.key === t.text && now - last.at < 1000)) { last = { key: t.text, at: now }; this.emit('reading', { mm: t.mm, at: now, device: name }); }
+          }
+          continue;
+        }
         const buf = new Uint8Array(rest.length + packet.length); buf.set(rest); buf.set(packet, rest.length);
         const split = splitFrames(buf);
         rest = split.rest;
         for (const f of split.frames) {
           const m = readFrame(f);
-          this.log.add('PLAIN', 'AE02', f.bytes, m.type === 'distance' ? `distance ${m.mm} mm` : m.type === 'error' ? `error ${m.code}` : m.type);
+          this.log.add('PLAIN', link.layout === 'fff0' ? 'FFF1' : 'AE02', f.bytes, m.type === 'distance' ? `distance ${m.mm} mm` : m.type === 'error' ? `error ${m.code}` : m.type);
           if (m.type === 'distance') {
             const now = Date.now();
             // The same frame twice within a second is one shot sent twice.
@@ -369,7 +385,7 @@ export class Laser extends EventTarget {
             else if (m.unit) this.settings.unit = 1;
             this.emit('settings', { ...this.settings });
             const want = this.wantedUnit == null ? null : this.wantedUnit === 1 ? HUEPAR_UNIT.FT : HUEPAR_UNIT.M;
-            if (want && m.unit && (want === HUEPAR_UNIT.M) !== (m.unit === HUEPAR_UNIT.M)) link.write(HUEPAR_CMD.unit(want)).catch(() => {});
+            if (link.layout === 'ae30' && want && m.unit && (want === HUEPAR_UNIT.M) !== (m.unit === HUEPAR_UNIT.M)) link.write(HUEPAR_CMD.unit(want)).catch(() => {});
           } else if (m.type === 'info') {
             this.emit('info', { name, firmware: m.firmware, pairing: null });
           }
@@ -393,7 +409,7 @@ export class Laser extends EventTarget {
     try { await this.huepar.write(HUEPAR_CMD.measure()); return true; } catch (e) { this.log.error(`Send failed: ${e.message}`); return false; }
   }
 
-  get canTrigger() { return !!this.huepar && this.state === 'connected'; }
+  get canTrigger() { return !!this.huepar && this.huepar.layout === 'ae30' && this.state === 'connected'; }
 
   onReport(report, pairing) {
     const mm = valueOf(report, ATTR.DISTANCE_TYPE, ATTR.DISTANCE_ID);
@@ -429,11 +445,13 @@ export class Laser extends EventTarget {
 
   /** 0 = rear edge, 1 = front edge. */
   setReference(edge) {
+    if (this.huepar && this.huepar.layout !== 'ae30') return Promise.resolve(false);
     if (this.huepar) return this.huepar.write(HUEPAR_CMD.reference(edge === 1 ? HUEPAR_REF.FRONT : HUEPAR_REF.REAR)).then(() => true, () => false);
     return this.command((id) => setCommand(id, ATTR.REFERENCE_ID, edge));
   }
   /** 0 = metres, 1 = feet on the measure's own screen. */
   setDeviceUnit(unit) {
+    if (this.huepar && this.huepar.layout !== 'ae30') return Promise.resolve(false);
     if (this.huepar) return this.huepar.write(HUEPAR_CMD.unit(unit === 1 ? HUEPAR_UNIT.FT : HUEPAR_UNIT.M)).then(() => true, () => false);
     return this.command((id) => setCommand(id, ATTR.UNIT_ID, unit));
   }

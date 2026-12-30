@@ -57,3 +57,13 @@ test('names', () => {
   for (const n of ['LDM-S60 88cb', 'LDM-S100G 9ab5', 'BLM-100-BT', 'Huepar BLM']) assert.ok(looksLikeHuepar(n), n);
   for (const n of ['XIAOJIANG.CC_1234', '', undefined]) assert.ok(!looksLikeHuepar(n));
 });
+
+test('text readings (guess for the FFF0 layout)', async () => {
+  const { readTextReading } = await import('../js/huepar.js');
+  const enc = (t) => Uint8Array.from(t, (c) => c.charCodeAt(0));
+  assert.equal(readTextReading(enc('2.142m')).mm, 2142);
+  assert.equal(readTextReading(enc('D=7.03 ft\r\n')).mm, 2142.74);
+  assert.equal(readTextReading(enc('2142mm')).mm, 2142);
+  assert.equal(readTextReading(Uint8Array.from([0xf1, 0x04, 0x01])), null);
+  assert.equal(readTextReading(enc('hello')), null);
+});
