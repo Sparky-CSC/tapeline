@@ -54,6 +54,14 @@ export function splitFrames(bytes) {
       if (i + total <= bytes.length) {
         const want = (bytes[i + total - 2] << 8) | bytes[i + total - 1];
         if ((sum(bytes, i + 1, i + total - 2) & 0xffff) === want) { frames.push({ kind: 'long', bytes: bytes.subarray(i, i + total) }); i += total; continue; }
+      }
+      // The BLM-100R ends long frames with a one-byte sum instead (total length len + 6).
+      const total8 = len + 6;
+      if (i + total8 <= bytes.length && (i + total8 === bytes.length || i + total <= bytes.length) && (sum(bytes, i + 1, i + total8 - 1) & 0xff) === bytes[i + total8 - 1]) {
+        frames.push({ kind: 'long8', bytes: bytes.subarray(i, i + total8) }); i += total8; continue;
+      }
+      if (i + total <= bytes.length) {
+        // complete but neither sum matches: fall through to the short-frame check
       } else if (len < 64 && bytes.length - i < total) {
         // Might be a long frame split across packets; keep it unless it also reads as a whole short frame.
         const shortOk = bytes.length - i >= 5 && ((bytes[i + 1] + bytes[i + 2] + bytes[i + 3]) & 0xff) === bytes[i + 4];
@@ -88,7 +96,8 @@ export function readFrame(f) {
     if (b[1] === 0x01 && b[2] === 0x03) return { type: 'settings', unit: b[3] };
     return { type: 'other' };
   }
-  const p = b.subarray(5, b.length - 2);
+  const p = b.subarray(5, b.length - (f.kind === 'long8' ? 1 : 2));
+  if (b[1] === 0x04 && p.length === 28) return readBlock28(b[2], p);
   if (b[1] === 0x04 && b[2] === 0x01 && p.length >= 7) {
     const raw = (p[p.length - 3] << 16) | (p[p.length - 2] << 8) | p[p.length - 1];
     return { type: 'distance', mm: raw / 100, unit: p[0] };
@@ -99,6 +108,25 @@ export function readFrame(f) {
     return { type: 'angle', x: angle(p[0], p[1]), y: angle(p[2], p[3]) };
   }
   return { type: 'other' };
+}
+
+/**
+ * The BLM-100R's 28-byte measure block (F1 04 <mode> 00 1C …). Slots 1-3 hold lengths packed as
+ * [32nds of an inch, inches, feet (2 bytes, high first)]; in the captured frames slot 3 was always
+ * slot 1 + slot 2, the line the measure shows largest. Bytes 16-23 didn't change (mode/unit, not yet decoded).
+ * Returns { type: 'lengths', mode, values: [mm…], mm } with mm the last length, or { type: 'other' }.
+ */
+export function readBlock28(mode, p) {
+  const values = [];
+  for (let k = 0; k < 4; k++) {
+    const [f32, inch, ftHi, ftLo] = p.subarray(k * 4, k * 4 + 4);
+    if (!(f32 | inch | ftHi | ftLo)) continue;
+    if (f32 >= 32 || inch >= 12) return { type: 'other', note: `block slot ${k} isn't feet/inches/32nds` };
+    const inches = ((ftHi << 8) | ftLo) * 12 + inch + f32 / 32;
+    values.push(Math.round(inches * 2540) / 100);
+  }
+  if (!values.length) return { type: 'other', note: 'empty measure block' };
+  return { type: 'lengths', mode, values, mm: values[values.length - 1] };
 }
 
 /** What a Huepar error code means, where it's known. */

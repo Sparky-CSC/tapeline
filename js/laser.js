@@ -368,8 +368,8 @@ export class Laser extends EventTarget {
         rest = split.rest;
         for (const f of split.frames) {
           const m = readFrame(f);
-          this.log.add('PLAIN', link.layout === 'fff0' ? 'FFF1' : 'AE02', f.bytes, m.type === 'distance' ? `distance ${m.mm} mm` : m.type === 'error' ? `error ${m.code}` : m.type);
-          if (m.type === 'distance') {
+          this.log.add('PLAIN', link.layout === 'fff0' ? 'FFF1' : 'AE02', f.bytes, m.type === 'distance' ? `distance ${m.mm} mm` : m.type === 'lengths' ? `lengths ${m.values.join(' / ')} mm` : m.note ? `other (${m.note})` : m.type === 'error' ? `error ${m.code}` : m.type);
+          if (m.type === 'distance' || m.type === 'lengths') {
             const now = Date.now();
             // The same frame twice within a second is one shot sent twice.
             const key = Array.from(f.bytes).join(',');
