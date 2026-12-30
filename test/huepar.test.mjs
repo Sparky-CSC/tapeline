@@ -1,0 +1,59 @@
+// Huepar frames, from Mafketel's LDM-S60-BT capture. Run: node --test test/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { unhex } from '../js/proto.js';
+import { splitFrames, readFrame, hueparCommand, HUEPAR_CMD, looksLikeHuepar, hueparErrorText } from '../js/huepar.js';
+
+const read = (h) => { const { frames, rest } = splitFrames(unhex(h)); assert.equal(rest.length, 0, `leftover in ${h}`); return frames.map(readFrame); };
+
+test('distances in metres and feet decode to millimetres', () => {
+  const cases = [
+    ['f104010007010131500344b8018e', 2142], ['f1040100070101315003095800f3', 1990], ['f104010007010131500047e001b6', 184],
+    ['f104010007010131502c090c00d0', 28859], ['f1040100070101315013272000e9', 12552], ['f104010007010131500012c00161', 48],
+    ['f10401000702013150030a2000bd', 1992], ['f104010007020131502c0c2c00f4', 28867], ['f104010007050131500046500129', 180],
+  ];
+  for (const [h, mm] of cases) {
+    const [f] = read(h);
+    assert.equal(f.type, 'distance', h);
+    assert.ok(Math.abs(f.mm - mm) < 1, `${h}: ${f.mm} vs ${mm}`);
+  }
+  assert.equal(read('f10401000702013150030a2000bd')[0].unit, 2);
+});
+
+test('errors, settings, angles and device info', () => {
+  assert.deepEqual(read('f10501151b')[0], { type: 'error', code: '15' });
+  assert.deepEqual(read('f10501161c')[0], { type: 'error', code: '16' });
+  assert.deepEqual(read('f102020004640301010071')[0], { type: 'settings', battery: 0x64, reference: 3, unit: 1 });
+  assert.deepEqual(read('f102020004640302010072')[0], { type: 'settings', battery: 0x64, reference: 3, unit: 2 });
+  assert.deepEqual(read('f101020104')[0], { type: 'settings', reference: 1 });
+  assert.deepEqual(read('f10201000410090347006a')[0], { type: 'angle', x: 0.9, y: -83.9 });
+  const info = read('7b226276223a2256312e322e32222c226676223a22312e302e3037222c226d223a2273303630227d00')[0];
+  assert.deepEqual(info, { type: 'info', firmware: '1.0.07 / V1.2.2', model: 's060' });
+  assert.match(hueparErrorText('16'), /glass/);
+});
+
+test('two frames in one packet, a frame split over two packets, and a 5-byte frame that looks long', () => {
+  assert.deepEqual(read('f102010004100703470068f102020004640301010071').map((f) => f.type), ['angle', 'settings']);
+  const a = splitFrames(unhex('f104010007010131'));
+  assert.equal(a.frames.length, 0);
+  const b = splitFrames(new Uint8Array([...a.rest, ...unhex('500344b8018e')]));
+  assert.equal(readFrame(b.frames[0]).mm, 2142);
+  assert.deepEqual(splitFrames(unhex('f102030005')).frames.map((f) => f.kind), ['short']);
+  assert.equal(read('00ff f104010007010131500344b8018e'.replace(' ', ''))[0].mm, 2142);
+});
+
+test('commands match what the Huepar app sends', () => {
+  const h = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  assert.equal(h(HUEPAR_CMD.measure()), 'f104010106');
+  assert.equal(h(HUEPAR_CMD.clear()), 'f104000105');
+  assert.equal(h(HUEPAR_CMD.unit(2)), 'f101030206');
+  assert.equal(h(HUEPAR_CMD.unit(5)), 'f101030509');
+  assert.equal(h(HUEPAR_CMD.reference(1)), 'f101020104');
+  assert.equal(h(hueparCommand(0x02, 0x03, 0x01)), 'f102030106');
+  assert.equal(h(HUEPAR_CMD.info()), 'f1030306');
+});
+
+test('names', () => {
+  for (const n of ['LDM-S60 88cb', 'LDM-S100G 9ab5', 'BLM-100-BT', 'Huepar BLM']) assert.ok(looksLikeHuepar(n), n);
+  for (const n of ['XIAOJIANG.CC_1234', '', undefined]) assert.ok(!looksLikeHuepar(n));
+});

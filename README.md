@@ -1,7 +1,8 @@
 # Tapeline (web)
 
 A web version of the Tapeline Android app for the Xiaojiang / HOTO laser measure (model QWCJY001,
-advertises as `XIAOJIANG.CC_xxxx`). Open it at **https://sparky-csc.github.io/tapeline/**.
+advertises as `XIAOJIANG.CC_xxxx`) and Huepar Bluetooth laser measures (BLM-100-BT, S60-BT, S80-BT,
+S100-BT, S120-BT and the green-beam versions; they advertise as `LDM-…` or `BLM-…`). Open it at **https://sparky-csc.github.io/tapeline/**.
 
 It talks to the measure straight from the browser over Bluetooth. No account is needed: pairings,
 readings and history stay in that browser, unless you sign in to share project measurements.
@@ -19,6 +20,8 @@ tools and look through history.
    one app at a time). In the Tapeline app open **Settings → Your measures → Copy for web app**, then open
    that link in Chrome or paste it under **Settings → Add a pairing code**. Both can then use the measure,
    one at a time.
+   A Huepar measure needs no pairing: pick it and it connects (close the Huepar app first). **Measure from
+   phone** under the reading fires it from the screen.
 3. Press the button on the measure. Each reading shows on **Measure** and is saved to **History**.
 
 ## Built-in guide
@@ -131,3 +134,6 @@ node --test test/*.test.mjs
 
 The Bluetooth protocol and login code are ported from [Zamer](https://github.com/yelloduxx/zamer) by
 yelloduxx, under the Apache License 2.0. See [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Huepar support (`js/huepar.js`) is written from Mafketel's notes on the Huepar LDM-S60-BT Bluetooth protocol
+(https://github.com/Mafketel/huepar-laser-distance-meter-ldm-s60-bt-BLE-protocol); no code was copied.
