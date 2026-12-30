@@ -67,3 +67,25 @@ test('text readings (guess for the FFF0 layout)', async () => {
   assert.equal(readTextReading(Uint8Array.from([0xf1, 0x04, 0x01])), null);
   assert.equal(readTextReading(enc('hello')), null);
 });
+
+test('BLM-100R measure blocks (captured from a real BLM-100R)', async () => {
+  const frames = [
+    'F1-04-04-00-1C-00-00-00-00-1A-07-00-0F-00-07-00-0A-1A-02-00-1A-00-04-04-44-01-60-A3-00-00-00-00-00-EB',
+    'F1-04-04-00-1C-00-00-00-00-10-09-00-01-0A-06-00-23-1A-03-00-25-00-04-04-44-01-60-A3-00-00-00-00-00-03',
+  ].map((t) => Uint8Array.from(t.split('-'), (x) => parseInt(x, 16)));
+  const inch = (ft, i, n32) => Math.round((ft * 12 + i + n32 / 32) * 2540) / 100;
+  // One notification each, and the two run together in one buffer.
+  const a = splitFrames(frames[0]);
+  assert.equal(a.frames.length, 1); assert.equal(a.frames[0].kind, 'long8'); assert.equal(a.rest.length, 0);
+  let m = readFrame(a.frames[0]);
+  assert.equal(m.type, 'lengths');
+  assert.deepEqual(m.values, [inch(15, 7, 26), inch(10, 7, 0), inch(26, 2, 26)]); // 15' 7 13/16" + 10' 7" = 26' 2 13/16"
+  assert.equal(m.mm, inch(26, 2, 26));
+  const both = new Uint8Array([...frames[0], ...frames[1]]);
+  const b = splitFrames(both);
+  assert.equal(b.frames.length, 2);
+  m = readFrame(b.frames[1]);
+  assert.deepEqual(m.values, [inch(1, 9, 16), inch(35, 6, 10), inch(37, 3, 26)]); // 1' 9 1/2" + 35' 6 5/16" = 37' 3 13/16"
+  // The short status frame it also sends still reads as a short frame.
+  assert.equal(splitFrames(Uint8Array.from([0xf1, 0x04, 0x00, 0x01, 0x05])).frames[0].kind, 'short');
+});
