@@ -214,3 +214,5 @@ body.live-open { overflow: hidden; }
   .p-label .p-what { font-weight: 700; font-size: calc(var(--lh) * .13); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .p-label .p-small { font-size: calc(var(--lh) * .11); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+.reading-card .shoot { margin-top: 12px; width: 100%; }

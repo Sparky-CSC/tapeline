@@ -6,6 +6,7 @@ import {
   Inbox, MiAuth, PairingRejectedError, Sealer, parseFrame, valueOf, ATTR, describePayload,
   setCommand, customCommand, nextMsgId, unhex, hex, spacedHex,
 } from './proto.js';
+import { HUEPAR, HUEPAR_CMD, HUEPAR_REF, HUEPAR_UNIT, splitFrames, readFrame, hueparErrorText, hueparDevices, looksLikeHuepar } from './huepar.js';
 
 const UUID = { XIAOMI: 0xfe95, VERSION: 0x0004, UPNP: 0x0010, AVDTP: 0x0019, DATA: 0xfeb7, DATA_WRITE: 0xfea7, DATA_NOTIFY: 0xfea8 };
 const label = (u) => { const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.exec(u); return m ? m[1].toUpperCase() : u; };
@@ -107,6 +108,52 @@ class GattLink {
   }
 }
 
+/** A Huepar measure: plain BLE, no login. Throws NotHuepar when the device hasn't got the AE30 service. */
+class NotHuepar extends Error {}
+class HueparLink {
+  constructor(device, log) { this.device = device; this.log = log; this.packets = new Inbox(); this.queue = Promise.resolve(); this.onDisconnect = () => this.packets.close(new Error('Disconnected')); }
+
+  async open(timeoutMs = 20000) {
+    const d = this.device;
+    this.packets = new Inbox();
+    d.removeEventListener('gattserverdisconnected', this.onDisconnect);
+    d.addEventListener('gattserverdisconnected', this.onDisconnect);
+    this.log.info(`Connecting to ${d.name || 'measure'}`);
+    const server = await withTimeout(d.gatt.connect(), timeoutMs, 'Connection timed out');
+    this.log.info('Connected');
+    const svc = await server.getPrimaryService(HUEPAR.SERVICE).catch(() => null);
+    if (!svc) throw new NotHuepar('No AE30 service');
+    const chars = await svc.getCharacteristics().catch(() => []);
+    this.log.info(`Service AE30: ${chars.map((c) => `${label(c.uuid)}(${props(c.properties)})`).join(', ')}`);
+    this.writeChar = await svc.getCharacteristic(HUEPAR.WRITE);
+    const notify = await svc.getCharacteristic(HUEPAR.NOTIFY);
+    notify.addEventListener('characteristicvaluechanged', (e) => {
+      const v = new Uint8Array(e.target.value.buffer.slice(e.target.value.byteOffset, e.target.value.byteOffset + e.target.value.byteLength));
+      this.log.add('RX', 'AE02', v);
+      this.packets.push(v);
+    });
+    await notify.startNotifications();
+    this.log.info('Notifications on for AE02');
+  }
+
+  write(data) {
+    const run = async () => {
+      this.log.add('TX', 'AE01', data);
+      if (this.writeChar.writeValueWithoutResponse && this.writeChar.properties.writeWithoutResponse) await this.writeChar.writeValueWithoutResponse(data);
+      else await this.writeChar.writeValue(data);
+    };
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
+  close() {
+    this.device.removeEventListener('gattserverdisconnected', this.onDisconnect);
+    this.packets.close(new Error('Closed'));
+    try { if (this.device.gatt.connected) this.device.gatt.disconnect(); } catch { /* already gone */ }
+  }
+}
+
 const props = (p) => [p.read && 'R', p.write && 'W', p.writeWithoutResponse && 'Wnr', p.notify && 'N', p.indicate && 'I'].filter(Boolean).join('/');
 
 function withTimeout(promise, ms, message) {
@@ -118,12 +165,16 @@ export const bluetoothAvailable = () => typeof navigator !== 'undefined' && !!na
 
 /** Opens Chrome's chooser. With showAll, lists every nearby device in case the name filter misses it. */
 export async function chooseMeasure(showAll = false) {
-  const optionalServices = [UUID.XIAOMI, UUID.DATA];
+  const optionalServices = [UUID.XIAOMI, UUID.DATA, HUEPAR.SERVICE];
+  const names = ['XIAOJIANG', 'xiaojiang', 'Xiaojiang', 'LDM', 'BLM', 'Huepar', 'HUEPAR'];
   const opts = showAll
     ? { acceptAllDevices: true, optionalServices }
-    : { filters: [{ namePrefix: 'XIAOJIANG' }, { namePrefix: 'xiaojiang' }, { namePrefix: 'Xiaojiang' }], optionalServices };
+    : { filters: [...names.map((namePrefix) => ({ namePrefix })), { services: [HUEPAR.SERVICE] }], optionalServices };
   return navigator.bluetooth.requestDevice(opts);
 }
+
+/** True for a measure that needs no pairing code (Huepar), as far as we know before connecting. */
+export const needsNoPairing = (device) => !!device && (hueparDevices.has(device.id) || looksLikeHuepar(device.name));
 
 /** Measures this site was allowed to use before, where Chrome supports remembering them. */
 export async function rememberedMeasures() {
@@ -176,7 +227,20 @@ export class Laser extends EventTarget {
     let failures = 0, everConnected = false;
     while (!this.stopped && this.device === device) {
       const candidates = this.pairings.match(device);
-      if (!candidates.length) { this.setState('needs-pairing'); this.stopped = true; return; }
+      if (needsNoPairing(device) || !candidates.length) {
+        const r = await this.hueparSession(device, quiet, failures, everConnected);
+        if (r.done) return;
+        if (r.notHuepar) {
+          if (!candidates.length) { this.setState('needs-pairing'); this.stopped = true; return; }
+        } else {
+          if (r.connected) { everConnected = true; failures = 0; }
+          failures++;
+          if (quiet && !everConnected && failures >= 3) { this.stopped = true; this.setState('idle'); return; }
+          this.setState('reconnecting', r.error || '');
+          await sleep(Math.min(1000 * failures, 8000));
+          continue;
+        }
+      }
       this.setState('connecting');
       const link = new GattLink(device, this.log);
       this.link = link;
@@ -233,6 +297,75 @@ export class Laser extends EventTarget {
     }
   }
 
+  /**
+   * One connection to a Huepar measure, until it drops. Returns { notHuepar } when the device turned out
+   * not to be one, { done } when stopped, otherwise { connected, error } so the loop can retry.
+   */
+  async hueparSession(device) {
+    this.setState('connecting');
+    const link = new HueparLink(device, this.log);
+    this.link = link;
+    let connected = false;
+    try {
+      await link.open();
+      hueparDevices.add(device.id);
+      this.huepar = link;
+      this.settings = {};
+      const name = device.name || 'Huepar measure';
+      this.emit('info', { name, firmware: null, pairing: null });
+      this.setState('connected');
+      connected = true;
+      link.write(HUEPAR_CMD.info()).catch(() => {});
+      let rest = new Uint8Array(0), last = null;
+      for await (const packet of link.packets) {
+        const buf = new Uint8Array(rest.length + packet.length); buf.set(rest); buf.set(packet, rest.length);
+        const split = splitFrames(buf);
+        rest = split.rest;
+        for (const f of split.frames) {
+          const m = readFrame(f);
+          this.log.add('PLAIN', 'AE02', f.bytes, m.type === 'distance' ? `distance ${m.mm} mm` : m.type === 'error' ? `error ${m.code}` : m.type);
+          if (m.type === 'distance') {
+            const now = Date.now();
+            // The same frame twice within a second is one shot sent twice.
+            const key = Array.from(f.bytes).join(',');
+            if (last && last.key === key && now - last.at < 1000) continue;
+            last = { key, at: now };
+            this.emit('reading', { mm: m.mm, at: now, device: name });
+          } else if (m.type === 'error') {
+            this.emit('notice', { text: hueparErrorText(m.code) });
+          } else if (m.type === 'settings') {
+            if (m.reference === HUEPAR_REF.REAR) this.settings.reference = 0;
+            else if (m.reference === HUEPAR_REF.FRONT) this.settings.reference = 1;
+            if (m.unit === HUEPAR_UNIT.M) this.settings.unit = 0;
+            else if (m.unit) this.settings.unit = 1;
+            this.emit('settings', { ...this.settings });
+            const want = this.wantedUnit == null ? null : this.wantedUnit === 1 ? HUEPAR_UNIT.FT : HUEPAR_UNIT.M;
+            if (want && m.unit && (want === HUEPAR_UNIT.M) !== (m.unit === HUEPAR_UNIT.M)) link.write(HUEPAR_CMD.unit(want)).catch(() => {});
+          } else if (m.type === 'info') {
+            this.emit('info', { name, firmware: m.firmware, pairing: null });
+          }
+        }
+      }
+      throw new Error('Disconnected');
+    } catch (e) {
+      if (e instanceof NotHuepar) { link.close(); return { notHuepar: true }; }
+      if (this.stopped || this.device !== device) return { done: true };
+      this.log.error(`Connection dropped: ${e.message}`);
+      return { connected, error: e.message };
+    } finally {
+      if (this.huepar === link) this.huepar = null;
+      link.close();
+    }
+  }
+
+  /** Takes a reading from the phone (Huepar only): the first tap turns the laser on, the next one measures. */
+  async trigger() {
+    if (!this.huepar) return false;
+    try { await this.huepar.write(HUEPAR_CMD.measure()); return true; } catch (e) { this.log.error(`Send failed: ${e.message}`); return false; }
+  }
+
+  get canTrigger() { return !!this.huepar && this.state === 'connected'; }
+
   onReport(report, pairing) {
     const mm = valueOf(report, ATTR.DISTANCE_TYPE, ATTR.DISTANCE_ID);
     if (mm !== undefined) {
@@ -266,10 +399,20 @@ export class Laser extends EventTarget {
   }
 
   /** 0 = rear edge, 1 = front edge. */
-  setReference(edge) { return this.command((id) => setCommand(id, ATTR.REFERENCE_ID, edge)); }
+  setReference(edge) {
+    if (this.huepar) return this.huepar.write(HUEPAR_CMD.reference(edge === 1 ? HUEPAR_REF.FRONT : HUEPAR_REF.REAR)).then(() => true, () => false);
+    return this.command((id) => setCommand(id, ATTR.REFERENCE_ID, edge));
+  }
   /** 0 = metres, 1 = feet on the measure's own screen. */
-  setDeviceUnit(unit) { return this.command((id) => setCommand(id, ATTR.UNIT_ID, unit)); }
-  sendCustom(method, body) { return this.command((id) => customCommand(id, method, body)); }
+  setDeviceUnit(unit) {
+    if (this.huepar) return this.huepar.write(HUEPAR_CMD.unit(unit === 1 ? HUEPAR_UNIT.FT : HUEPAR_UNIT.M)).then(() => true, () => false);
+    return this.command((id) => setCommand(id, ATTR.UNIT_ID, unit));
+  }
+  /** On a Huepar measure the body (or method) is sent as raw hex, e.g. f104010106. */
+  sendCustom(method, body) {
+    if (this.huepar) return this.huepar.write(unhex(String(body || method).replace(/[^0-9a-f]/gi, ''))).then(() => true, () => false);
+    return this.command((id) => customCommand(id, method, body));
+  }
 
   /**
    * Pairs this page with the chosen measure. This replaces the measure's pairing with Tapeline or

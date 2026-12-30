@@ -1,4 +1,4 @@
-import { Laser, PacketLog, bluetoothAvailable, chooseMeasure, rememberedMeasures } from './laser.js';
+import { Laser, PacketLog, bluetoothAvailable, chooseMeasure, rememberedMeasures, needsNoPairing } from './laser.js';
 import { parsePairing, pairingLink, unhex } from './proto.js';
 import { UNITS, formatLength, otherSystem, parseLength, spoken } from './units.js';
 import { TOOLS, toolById, isOpen, results, shotGuide, diagramSvg } from './tools.js';
@@ -104,7 +104,8 @@ laser.addEventListener('state', async (e) => {
   pill.textContent = state === 'connected' ? (deviceName || 'Connected') : STATE_TEXT[state] || 'Connect';
   pill.dataset.state = state;
   let line = '';
-  if (state === 'connected') line = 'Press the button on the measure to take a reading.';
+  if (state === 'connected') line = laser.canTrigger ? 'Press the button on the measure, or Measure from phone, to take a reading.' : 'Press the button on the measure to take a reading.';
+  $('shoot').hidden = !laser.canTrigger;
   if (state === 'connecting') line = 'Turn the measure on if it is off.';
   if (state === 'reconnecting') line = 'Lost the measure. Trying again while this page is open. It may have turned itself off.';
   if (state === 'pairing') line = 'Pairing takes a few seconds.';
@@ -123,6 +124,12 @@ laser.addEventListener('info', (e) => {
 });
 
 laser.addEventListener('settings', () => renderDeviceSettings());
+laser.addEventListener('notice', (e) => toast(e.detail.text, 4500));
+
+// Huepar measures take a reading when asked: the first tap turns the laser on, the next one measures.
+$('shoot').addEventListener('click', async () => {
+  if (!(await laser.trigger())) toast('Couldn\'t reach the measure. Is it still on?');
+});
 
 $('conn').addEventListener('click', async () => {
   if (!bluetoothAvailable()) { toast("This browser can't use Bluetooth. Use Chrome on Android, Windows, Mac or a Chromebook."); return; }
@@ -203,9 +210,9 @@ function checkPairingLink() {
 }
 
 async function tryRemembered() {
-  if (!bluetoothAvailable() || !pairings.list().length) return;
+  if (!bluetoothAvailable()) return;
   const devices = await rememberedMeasures();
-  const known = devices.find((d) => pairings.list().some((p) => (p.ids || []).includes(d.id)));
+  const known = devices.find((d) => pairings.list().some((p) => (p.ids || []).includes(d.id))) || devices.find(needsNoPairing);
   if (known) { log.info(`Trying ${known.name || 'the last measure'}`); laser.connect(known, { quiet: true }); }
 }
 

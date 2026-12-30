@@ -3,7 +3,7 @@
 export default {
   app: 'Tapeline',
   title: 'Tapeline: setup and how to use it',
-  lead: 'Tapeline takes readings from the shop\'s laser measure (Xiaojiang / HOTO) over Bluetooth, does the maths for you, and keeps every measurement in a history you can print, export or share with the shop.',
+  lead: 'Tapeline takes readings from the shop\'s laser measures (Xiaojiang / HOTO, and Huepar Bluetooth models such as the BLM-100-BT) over Bluetooth, does the maths for you, and keeps every measurement in a history you can print, export or share with the shop.',
   pdf: 'Tapeline-Guide.pdf',
   storageKey: 'tapeline.guideSeen',
   accent: '#f4c21b',
@@ -18,7 +18,8 @@ export default {
       steps: [
         ['Use Chrome or Edge', 'Android, Windows, Mac, Linux or a Chromebook. iPhone and iPad can\'t talk to the measure (Apple blocks Bluetooth in every browser there), but you can still type lengths, use the tools and look through history.'],
         ['Add it to your home screen', '**Settings → Keep this app → Add Tapeline to your home screen**, or **Install** in the browser menu. After the first visit it works with no signal.'],
-        ['Connect the measure', 'Turn the measure on, tap **Connect** at the top and pick it in Chrome\'s list (it shows as `XIAOJIANG.CC_…`). Chrome asks each time you open the page; that\'s normal.'],
+        ['Connect the measure', 'Turn the measure on, tap **Connect** at the top and pick it in Chrome\'s list (a Xiaojiang shows as `XIAOJIANG.CC_…`, a Huepar as `LDM-…` or `BLM-…`). Chrome asks each time you open the page; that\'s normal.'],
+        ['Huepar measures', 'A Huepar (BLM-100-BT, S60-BT, S80-BT, S100-BT, S120-BT and the green-beam versions) needs no pairing code: pick it and it connects. Close the Huepar app first, because the measure talks to one app at a time. **Measure from phone** under the reading fires it from the screen: the first tap turns the laser on, the next one measures.'],
         ['Already using the Tapeline phone app?', 'Don\'t pair the measure again here: it remembers one app at a time. In the phone app open **Settings → Your measures → Copy for web app**, then open that link in Chrome, or paste it under **Settings → Add a pairing code**.'],
         ['Pick your units', '**Settings → Units**: ft-in with fractions, feet, inches, m, cm or mm, how finely to round, and whether to show the other system underneath.'],
         ['Optional extras', '**Settings → Readings**: read each reading out loud, vibrate, keep the screen on. **Settings → On the measure**: measure from the rear or front edge.'],
@@ -59,7 +60,7 @@ export default {
         ['Edit in the app, not the sheet', 'The app reads its own column back. Deleting a shared measurement deletes it for everyone.'],
         ['Sign out on shared devices', 'Tap **Sign out** when you\'re done on a shop computer or tablet.'],
         ['Keep a copy', 'Unshared measurements live only in this browser. Clearing browser data erases them, so **Export all as CSV** now and then.'],
-        ['If the measure won\'t connect', 'Make sure it\'s on and not connected to another phone. Under **Settings → Bluetooth log** try **Connect, showing every device**, and copy the log if you need help.'],
+        ['If the measure won\'t connect', 'Make sure it\'s on and not connected to another phone or to the Huepar app. Under **Settings → Bluetooth log** try **Connect, showing every device**, and copy the log if you need help.'],
       ],
     },
   ],
