@@ -1,9 +1,9 @@
-import { Laser, PacketLog, bluetoothAvailable, chooseMeasure, rememberedMeasures } from './laser.js';
+import { Laser, PacketLog, bluetoothAvailable, chooseMeasure, rememberedMeasures, needsNoPairing } from './laser.js';
 import { parsePairing, pairingLink, unhex } from './proto.js';
-import { UNITS, formatLength, otherSystem, parseLength, spoken } from './units.js';
-import { TOOLS, toolById, isOpen, results, shotGuide, diagramSvg } from './tools.js';
+import { UNITS, formatLength, formatAngle, otherSystem, parseLength, parseAngle, spoken } from './units.js';
+import { TOOLS, toolById, isOpen, inputKind, results, shotGuide, diagramSvg } from './tools.js';
 import { settings, pairings, history, recent, askToKeepData } from './store.js';
-import { csv, fileName, headline, details, valueText } from './export.js';
+import { csv, fileName, headline, details, valueText, inputText } from './export.js';
 import { Cloud, SHEET_URL, loadGoogle } from './cloud.js';
 import { printDoc, printHtml, encode, LABEL_SIZES, RECEIPT_WIDTHS, labelSize, receiptWidth } from './print.js';
 import { printers, LANGS, VIAS, choosePrinter, sendToPrinter } from './printers.js';
@@ -11,8 +11,10 @@ import GUIDE from './guide-data.js';
 import { openGuide, autoOpenGuide } from './shop-guide.js';
 import { initPhotos, photoReading, onHistoryShown, openSheet } from './photo-ui.js';
 import { initPlans, planReading, onPlansShown, openPlan } from './plan-ui.js';
+import { initLayout, layoutOpen, layoutReading, openLayout, renderLayout } from './layout-ui.js';
+import { watchTilt, tiltAvailable } from './tilt.js';
 
-const VERSION = '1.6.0';
+const VERSION = '1.8.0';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = () => { const s = settings.get(); return { unit: s.unit, decimals: s.decimals, fraction: s.fraction }; };
@@ -82,6 +84,7 @@ const when = (ms) => {
 
 function showTab(name) {
   tab = name;
+  stopTilt();
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const t of ['measure', 'tools', 'plans', 'history', 'settings']) $(`tab-${t}`).hidden = t !== name;
   if (name === 'history') { renderHistory(); onHistoryShown(); }
@@ -97,7 +100,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 
 const STATE_TEXT = {
   idle: 'Connect', connecting: 'Connecting…', reconnecting: 'Reconnecting…', pairing: 'Pairing…',
-  connected: 'Connected', 'needs-pairing': 'Connect', rejected: 'Connect',
+  connected: 'Connected', 'needs-pairing': 'Connect', rejected: 'Connect', unsupported: 'Connect',
 };
 
 laser.addEventListener('state', async (e) => {
@@ -106,10 +109,12 @@ laser.addEventListener('state', async (e) => {
   pill.textContent = state === 'connected' ? (deviceName || 'Connected') : STATE_TEXT[state] || 'Connect';
   pill.dataset.state = state;
   let line = '';
-  if (state === 'connected') line = 'Press the button on the measure to take a reading.';
+  if (state === 'connected') line = laser.canTrigger ? 'Press the button on the measure, or Measure from phone, to take a reading.' : 'Press the button on the measure to take a reading.';
+  document.querySelectorAll('[data-shoot]').forEach((b) => { b.hidden = !laser.canTrigger; });
   if (state === 'connecting') line = 'Turn the measure on if it is off.';
   if (state === 'reconnecting') line = 'Lost the measure. Trying again while this page is open. It may have turned itself off.';
   if (state === 'pairing') line = 'Pairing takes a few seconds.';
+  if (state === 'unsupported') { line = detail; toast(detail, 8000); }
   $('conn-detail').textContent = line;
   keepAwake(state === 'connected');
   renderDeviceSettings();
@@ -125,10 +130,16 @@ laser.addEventListener('info', (e) => {
 });
 
 laser.addEventListener('settings', () => renderDeviceSettings());
+laser.addEventListener('notice', (e) => toast(e.detail.text, 4500));
+
+// Huepar measures take a reading when asked: the first tap turns the laser on, the next one measures.
+document.querySelectorAll('[data-shoot]').forEach((b) => b.addEventListener('click', async () => {
+  if (!(await laser.trigger())) toast('Couldn\'t reach the measure. Is it still on?');
+}));
 
 $('conn').addEventListener('click', async () => {
   if (!bluetoothAvailable()) { toast("This browser can't use Bluetooth. Use Chrome on Android, Windows, Mac or a Chromebook."); return; }
-  if (laser.state === 'idle' || laser.state === 'needs-pairing' || laser.state === 'rejected') return pickAndConnect(false);
+  if (['idle', 'needs-pairing', 'rejected', 'unsupported'].includes(laser.state)) return pickAndConnect(false);
   const yes = await ask({ title: 'Disconnect the measure?', text: 'You can connect again any time.', ok: 'Disconnect' });
   if (yes) { await laser.disconnect(); deviceName = ''; }
 });
@@ -205,9 +216,9 @@ function checkPairingLink() {
 }
 
 async function tryRemembered() {
-  if (!bluetoothAvailable() || !pairings.list().length) return;
+  if (!bluetoothAvailable()) return;
   const devices = await rememberedMeasures();
-  const known = devices.find((d) => pairings.list().some((p) => (p.ids || []).includes(d.id)));
+  const known = devices.find((d) => pairings.list().some((p) => (p.ids || []).includes(d.id))) || devices.find(needsNoPairing);
   if (known) { log.info(`Trying ${known.name || 'the last measure'}`); laser.connect(known, { quiet: true }); }
 }
 
@@ -237,13 +248,16 @@ laser.addEventListener('reading', (e) => onReading(e.detail.mm, { device: e.deta
 
 function onReading(mm, { device = '', typed = false } = {}) {
   const s = settings.get();
+  // Marking out says which way to move instead of the number, and buzzes three times on the mark.
+  const marking = tab === 'tools' && layoutOpen() ? layoutReading(mm) : null;
   if (!typed) {
-    if (s.vibrate && navigator.vibrate) navigator.vibrate(60);
+    if (s.vibrate && navigator.vibrate) navigator.vibrate(marking?.on ? [60, 60, 60, 60, 60] : 60);
     if (s.speak && 'speechSynthesis' in window) {
       speechSynthesis.cancel();
-      speechSynthesis.speak(new SpeechSynthesisUtterance(spoken(mm, fmt())));
+      speechSynthesis.speak(new SpeechSynthesisUtterance(marking?.say || spoken(mm, fmt())));
     }
   }
+  if (marking) return;
   showReading(mm, typed ? 'Typed' : device);
   if (photoReading(mm, { typed, device }) || planReading(mm, { typed, device })) { recent.add({ mm, at: Date.now(), device, typed }); renderRecent(); return; }
   if (tab === 'tools' && bench.tool) { benchAdd(mm, typed); return; }
@@ -296,8 +310,9 @@ $('project').addEventListener('change', () => { settings.set({ currentProject: $
 const bench = { tool: null, inputs: [], typed: [], retake: null };
 
 function renderToolPicker() {
-  $('tool-picker').innerHTML = TOOLS.map((t) => `<button class="tool-btn" type="button" data-tool="${t.id}">${diagramSvg(t, null)}<strong>${esc(t.title)}</strong><span>${esc(t.hint)}</span></button>`).join('');
-  $('tool-picker').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+  $('tool-picker').innerHTML = `<button class="tool-btn wide" type="button" id="layout-open"><strong>Mark out</strong><span>Space things evenly, or put a mark every so far. Then follow closer and farther until each mark is right.</span></button>` + TOOLS.map((t) => `<button class="tool-btn" type="button" data-tool="${t.id}">${diagramSvg(t, null)}<strong>${esc(t.title)}</strong><span>${esc(t.hint)}</span></button>`).join('');
+  $('layout-open').addEventListener('click', openLayout);
+  $('tool-picker').querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => {
     bench.tool = toolById(b.dataset.tool); bench.inputs = []; bench.typed = []; bench.retake = null;
     $('tool-label').value = ''; $('tool-note').value = '';
     renderTool();
@@ -310,8 +325,13 @@ function nextIndex() {
   return bench.inputs.length < bench.tool.inputs.length ? bench.inputs.length : null;
 }
 
-function benchAdd(mm, typed) {
+function benchAdd(mm, typed, kind = 'length') {
   const t = bench.tool;
+  // A shot while an angle is wanted takes the length before it again; the angle is typed or read from the phone.
+  if (t.kinds && kind === 'length' && bench.retake == null) {
+    const next = nextIndex();
+    if (next == null) { bench.inputs = []; bench.typed = []; } else if (inputKind(t, next) === 'angle') { bench.inputs.pop(); bench.typed.pop(); }
+  } else if (t.kinds && bench.retake != null && inputKind(t, bench.retake) !== kind) { toast('That one needs an angle. Type it, or read it with this phone.'); return; }
   if (bench.retake != null) {
     bench.inputs[bench.retake] = mm; bench.typed[bench.retake] = typed; bench.retake = null;
   } else if (isOpen(t) || bench.inputs.length < t.inputs.length) {
@@ -326,7 +346,10 @@ function benchAdd(mm, typed) {
 
 function renderTool() {
   const t = bench.tool;
-  $('tool-picker').hidden = !!t;
+  stopTilt();
+  $('layout').hidden = !layoutOpen();
+  $('tool-picker').hidden = !!t || layoutOpen();
+  renderLayout();
   $('tool-view').hidden = !t;
   if (!t) return;
   const f = fmt();
@@ -337,7 +360,7 @@ function renderTool() {
   const names = isOpen(t) ? [...bench.inputs.map((_, i) => `Shot ${i + 1}`), `Shot ${bench.inputs.length + 1}`] : t.inputs;
   $('tool-slots').innerHTML = names.map((name, i) => {
     const has = bench.inputs[i] != null;
-    return `<li class="${i === next ? 'next' : ''}"><span class="n">${i + 1}</span><span class="name">${esc(name)}${bench.typed[i] ? ' · typed' : ''}</span><span class="v">${has ? esc(formatLength(bench.inputs[i], f)) : i === next ? 'Waiting' : ''}</span>${has ? `<button class="btn small" type="button" data-retake="${i}">${bench.retake === i ? 'Waiting' : 'Retake'}</button>${isOpen(t) ? `<button class="btn small" type="button" data-remove="${i}" aria-label="Remove shot ${i + 1}">✕</button>` : ''}` : ''}</li>`;
+    return `<li class="${i === next ? 'next' : ''}"><span class="n">${i + 1}</span><span class="name">${esc(name)}${bench.typed[i] ? ' · typed' : ''}</span><span class="v">${has ? esc(inputText(t, i, bench.inputs[i], f)) : i === next ? 'Waiting' : ''}</span>${has ? `<button class="btn small" type="button" data-retake="${i}">${bench.retake === i ? 'Waiting' : 'Retake'}</button>${isOpen(t) ? `<button class="btn small" type="button" data-remove="${i}" aria-label="Remove shot ${i + 1}">✕</button>` : ''}` : ''}</li>`;
   }).join('');
   $('tool-slots').querySelectorAll('[data-retake]').forEach((b) => b.addEventListener('click', () => {
     const i = Number(b.dataset.retake); bench.retake = bench.retake === i ? null : i; renderTool();
@@ -346,6 +369,10 @@ function renderTool() {
     const i = Number(b.dataset.remove); bench.inputs.splice(i, 1); bench.typed.splice(i, 1); bench.retake = null; renderTool();
   }));
   $('tool-type').hidden = next == null;
+  const wantsAngle = next != null && inputKind(t, next) === 'angle';
+  $('tool-tilt').hidden = !wantsAngle || !tiltAvailable();
+  $('tool-type-input').placeholder = wantsAngle ? '32.5' : '';
+  $('tool-type-input').inputMode = wantsAngle ? 'text' : 'decimal';
   $('tool-type-label').textContent = next == null ? '' : `Or type ${names[next]?.toLowerCase() || 'the next shot'}`;
   const rs = results(t, bench.inputs);
   $('tool-results').innerHTML = rs.length
@@ -362,6 +389,13 @@ $('tool-print').addEventListener('click', () => {
 $('tool-clear').addEventListener('click', () => { bench.inputs = []; bench.typed = []; bench.retake = null; renderTool(); });
 $('tool-type').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (inputKind(bench.tool, nextIndex()) === 'angle') {
+    const deg = parseAngle($('tool-type-input').value);
+    if (deg == null) { toast('Type an angle under 90, like 32.5. Below level is a minus.'); return; }
+    $('tool-type-input').value = '';
+    benchAdd(deg, true, 'angle');
+    return;
+  }
   const mm = parseLength($('tool-type-input').value, settings.get().unit);
   if (mm == null || mm <= 0) { toast('Type a length.'); return; }
   $('tool-type-input').value = '';
@@ -380,6 +414,28 @@ $('tool-save').addEventListener('click', () => {
   $('tool-label').value = ''; $('tool-note').value = '';
   renderTool();
 });
+
+// The phone as an angle gauge, for the tools that take an angle.
+const tilt = { stop: null, deg: null, asked: 0 };
+function stopTilt() {
+  tilt.asked++;
+  tilt.stop?.(); tilt.stop = null; tilt.deg = null;
+  $('tilt-live').hidden = true; $('tilt-start').hidden = false;
+}
+$('tilt-start').addEventListener('click', async () => {
+  const mine = ++tilt.asked;
+  try {
+    const stop = await watchTilt((deg, still) => {
+      tilt.deg = deg;
+      $('tilt-value').textContent = deg == null ? 'Lay the phone screen up, top edge toward the target.' : `${formatAngle(deg)}${still ? '' : ' · hold still'}`;
+      $('tilt-use').disabled = deg == null;
+    });
+    if (mine !== tilt.asked) { stop(); return; }
+    tilt.stop = stop;
+    $('tilt-live').hidden = false; $('tilt-start').hidden = true;
+  } catch (e) { toast(`Couldn't read the angle: ${e.message}. Type it instead.`, 5000); }
+});
+$('tilt-use').addEventListener('click', () => { if (tilt.deg != null) benchAdd(Math.round(tilt.deg * 10) / 10, false, 'angle'); });
 
 // ---------- history ----------
 
@@ -889,6 +945,7 @@ function start() {
   };
   initPhotos(shared);
   initPlans(shared);
+  initLayout({ settings, fmt, toast, ask, openPrint, renderTools: renderTool });
   syncDeviceUnit();
   checkPairingLink();
   window.addEventListener('hashchange', checkPairingLink);

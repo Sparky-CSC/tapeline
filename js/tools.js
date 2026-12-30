@@ -11,14 +11,27 @@ export const TOOLS = [
   { id: 'HEIGHT_2PT', title: 'Height, 2 shots', inputs: ['Level shot', 'Shot to the top'], hint: 'Stand level with the base. Shoot level to the wall, then up to the top.' },
   { id: 'HEIGHT_3PT', title: 'Height, 3 shots', inputs: ['Shot to the top', 'Level shot', 'Shot to the bottom'], hint: "For tall things whose base you can't reach level, like a grid or a truss." },
   { id: 'CIRCLE', title: 'Circle', inputs: ['Diameter'], hint: 'Circumference and area from a diameter.' },
+  { id: 'CYLINDER', title: 'Cylinder', inputs: ['Diameter', 'Height'], hint: 'Volume of a column or drum, and what it takes to wrap it.' },
+  { id: 'TRIANGLE_BH', title: 'Triangle, base and height', inputs: ['Base', 'Height'], hint: 'Area of a gable or a triangular flat.' },
+  { id: 'TRAPEZOID', title: 'Trapezoid', inputs: ['Bottom', 'Top', 'Height'], hint: 'Area of a wall or flat whose top and bottom are different lengths.' },
+  { id: 'DIAGONAL', title: 'Diagonal', inputs: ['Width', 'Depth'], hint: 'What corner to corner should measure when a frame or platform is square.' },
+  { id: 'SLOPE', title: 'Slope', inputs: ['Rise', 'Run'], hint: 'Angle, percent and 1-in-something for a rake or ramp.' },
+  { id: 'HEIGHT_ANGLE', title: 'Height from an angle', inputs: ['Shot to the top', 'Angle'], kinds: ['length', 'angle'], hint: 'One sloping shot and its angle. Your phone can read the angle.' },
+  { id: 'TWO_POINTS', title: 'Between two points', inputs: ['Shot to the first point', 'First angle', 'Shot to the second point', 'Second angle'], kinds: ['length', 'angle', 'length', 'angle'], hint: "Gap between two points above each other that you can't reach, from one spot." },
 ];
 
 export const toolById = (id) => TOOLS.find((t) => t.id === id);
 export const isOpen = (tool) => tool.inputs.length === 0;
+/** 'length' (mm) or 'angle' (degrees above level, negative below) for one of a tool's inputs. */
+export const inputKind = (tool, i) => tool?.kinds?.[i] || 'length';
 
 const len = (label, mm) => ({ kind: 'length', label, v: mm });
 const area = (label, mm2) => ({ kind: 'area', label, v: mm2 });
 const vol = (label, mm3) => ({ kind: 'volume', label, v: mm3 });
+const angle = (label, deg) => ({ kind: 'angle', label, v: deg });
+const text = (label, t) => ({ kind: 'text', label, v: t });
+const RAD = Math.PI / 180;
+const badAngle = (a) => !(Math.abs(a) < 90);
 const problem = (label) => ({ kind: 'problem', label });
 
 /** The other leg of a right triangle, or null when the hypotenuse isn't the longest side. */
@@ -55,9 +68,35 @@ export function results(tool, mm) {
         : [len('Height', up + down), len('Above level', up), len('Below level', down)];
     }
     case 'CIRCLE': return [area('Area', (Math.PI * mm[0] * mm[0]) / 4), len('Circumference', Math.PI * mm[0])];
+    case 'CYLINDER': {
+      const base = (Math.PI * mm[0] * mm[0]) / 4, round = Math.PI * mm[0];
+      return [vol('Volume', base * mm[1]), area('Wrap around', round * mm[1]), len('Circumference', round), area('End', base)];
+    }
+    case 'TRIANGLE_BH': return [area('Area', (mm[0] * mm[1]) / 2)];
+    case 'TRAPEZOID': return [area('Area', ((mm[0] + mm[1]) / 2) * mm[2]), len('Average width', (mm[0] + mm[1]) / 2)];
+    case 'DIAGONAL': return [len('Diagonal', Math.hypot(mm[0], mm[1]))];
+    case 'SLOPE': return [
+      angle('Angle', Math.atan2(mm[0], mm[1]) / RAD), text('Slope', `1 in ${trim(mm[1] / mm[0], 2)}`),
+      text('Grade', `${trim((mm[0] / mm[1]) * 100, 1)}%`), len('Along the slope', Math.hypot(mm[0], mm[1])),
+    ];
+    case 'HEIGHT_ANGLE': {
+      const [d, a] = mm;
+      if (badAngle(a)) return [problem('The angle must be less than 90°')];
+      const h = d * Math.sin(a * RAD);
+      return [len(h < 0 ? 'Drop' : 'Height', Math.abs(h)), len('Straight across', d * Math.cos(a * RAD))];
+    }
+    case 'TWO_POINTS': {
+      const [d1, a1, d2, a2] = mm;
+      if (badAngle(a1) || badAngle(a2)) return [problem('The angles must be less than 90°')];
+      const up = Math.abs(d1 * Math.sin(a1 * RAD) - d2 * Math.sin(a2 * RAD));
+      const out = Math.abs(d1 * Math.cos(a1 * RAD) - d2 * Math.cos(a2 * RAD));
+      return [len('Between them', Math.hypot(up, out)), len('Up and down', up), len('In and out', out)];
+    }
     default: return [];
   }
 }
+
+const trim = (v, digits) => String(Number(v.toFixed(digits)));
 
 /** Where to put the measure and where to shoot, for each shot of a tool. */
 export function shotGuide(tool, i) {
@@ -72,6 +111,13 @@ export function shotGuide(tool, i) {
     case 'HEIGHT_2PT': return i === 0 ? 'Set the measure on the floor, level with the base, and shoot straight across to the foot of the wall.' : 'Keep the back edge in the same spot, tilt up, and shoot the top.';
     case 'HEIGHT_3PT': return ['From a tripod or a steady spot, shoot the top.', 'Without moving the measure, shoot dead level so the beam hits square on.', 'Still without moving it, tilt down and shoot the bottom.'][Math.min(i, 2)];
     case 'CIRCLE': return 'Shoot straight across the widest part, through the center.';
+    case 'CYLINDER': return i === 0 ? 'Shoot straight across the widest part, through the center.' : 'Shoot from one end to the other.';
+    case 'TRIANGLE_BH': return i === 0 ? 'Shoot along the base, corner to corner.' : 'Shoot from the base straight up to the point.';
+    case 'TRAPEZOID': return ['Shoot along the bottom.', 'Shoot along the top.', 'Shoot straight up from the bottom to the top.'][Math.min(i, 2)];
+    case 'DIAGONAL': return i === 0 ? 'Shoot the width of the frame.' : 'Shoot the depth. Then check both diagonals against the answer.';
+    case 'SLOPE': return i === 0 ? 'Shoot the height difference between the low end and the high end.' : 'Shoot level along the floor from the low end to under the high end.';
+    case 'HEIGHT_ANGLE': return i === 0 ? 'Set the measure level with the base, tilt it up and shoot the top.' : 'Without moving the measure, lay the phone flat along it, or type the angle.';
+    case 'TWO_POINTS': return ['From one steady spot, shoot the first point.', 'Without moving the measure, lay the phone flat along it, or type the angle.', 'From the same spot, turn to the second point and shoot it.', 'Lay the phone along the measure again. Below level is a minus angle.'][Math.min(i, 3)];
     default: return '';
   }
 }
@@ -110,6 +156,13 @@ class Svg {
     const bx = x1 + (x2 - x1) * badgeAt, by = y1 + (y2 - y1) * badgeAt;
     this.add(`<circle cx="${bx}" cy="${by}" r="8" class="fill-${cls}"/>`);
     this.text(String(n), bx, by, { size: 9, cls: 'badge', bold: true });
+  }
+  /** An angle input: an arc from one direction to another (degrees, SVG's clockwise) with its number. */
+  angle(n, cx, cy, r, from, to) {
+    const cls = this.beamClass(n), pt = (deg, k = r) => [cx + k * Math.cos(deg * RAD), cy + k * Math.sin(deg * RAD)].map((v) => v.toFixed(1));
+    const [ax, ay] = pt(from), [bx, by] = pt(to), [tx, ty] = pt((from + to) / 2);
+    this.add(`<path d="M${ax} ${ay} A${r} ${r} 0 0 ${to > from ? 1 : 0} ${bx} ${by}" class="ray ${cls}" stroke-width="2"/><circle cx="${tx}" cy="${ty}" r="8" class="fill-${cls}"/>`);
+    this.text(String(n), tx, ty, { size: 9, cls: 'badge', bold: true });
   }
   bracket(x1, y1, x2, y2, label, dx = 0, dy = -9) {
     const L = Math.hypot(x2 - x1, y2 - y1), nx = (-(y2 - y1) / L) * 4, ny = ((x2 - x1) / L) * 4;
@@ -192,6 +245,45 @@ export function diagramSvg(tool, next) {
     case 'CIRCLE':
       d.add('<circle cx="150" cy="88" r="62" class="box"/><circle cx="150" cy="88" r="2" class="fill-st"/>');
       d.shot(1, 88, 88, 212, 88, { badgeAt: 0.7 }); d.text('Through the center', 150, 162, { size: 9 });
+      break;
+    case 'CYLINDER':
+      d.add('<path d="M95 40 V135 A55 14 0 0 0 205 135 V40" class="box"/><ellipse cx="150" cy="40" rx="55" ry="14" class="box"/>');
+      d.shot(1, 95, 40, 205, 40, { badgeAt: 0.6 }); d.shot(2, 225, 146, 225, 40);
+      d.text('Diameter', 150, 16, { size: 9 }); d.text('Height', 240, 78, { size: 9, left: true });
+      break;
+    case 'TRIANGLE_BH':
+      d.add('<polygon points="40,145 260,145 170,28" class="box"/>');
+      d.shot(1, 40, 145, 260, 145, { badgeAt: 0.3 }); d.shot(2, 170, 143, 170, 30, { badgeAt: 0.55 });
+      d.text('Base', 106, 160, { size: 9 }); d.text('Height', 184, 105, { size: 9, left: true });
+      break;
+    case 'TRAPEZOID':
+      d.add('<polygon points="35,145 265,145 215,35 95,35" class="box"/>');
+      d.shot(1, 35, 145, 265, 145, { badgeAt: 0.25 }); d.shot(2, 95, 35, 215, 35); d.shot(3, 180, 143, 180, 37, { badgeAt: 0.55 });
+      d.text('Bottom', 92, 161, { size: 9 }); d.text('Top', 155, 18, { size: 9 }); d.text('Height', 194, 100, { size: 9, left: true });
+      break;
+    case 'DIAGONAL':
+      d.box(60, 25, 180, 115);
+      d.shot(1, 60, 140, 240, 140, { badgeAt: 0.7 }); d.shot(2, 60, 138, 60, 25, { badgeAt: 0.6 });
+      d.line(62, 138, 238, 27, 'res', 1.6); d.line(62, 27, 238, 138, 'res', 1.6);
+      d.text('Both diagonals', 150, 58, { cls: 'res-t', bold: true }); d.text('Width', 200, 157, { size: 9 }); d.text('Depth', 28, 70, { size: 9 });
+      break;
+    case 'SLOPE':
+      d.floor(150); d.add('<polygon points="30,150 240,150 240,70" class="box"/>');
+      d.shot(1, 256, 150, 256, 70); d.shot(2, 30, 142, 238, 142, { badgeAt: 0.65 });
+      d.text('Angle', 88, 112, { cls: 'res-t', bold: true }); d.text('Rise', 280, 110, { size: 9 }); d.text('Run', 130, 130, { size: 9 });
+      break;
+    case 'HEIGHT_ANGLE':
+      d.floor(158); d.box(240, 20, 14, 138);
+      d.line(40, 152, 238, 152, 'st', 1);
+      d.shot(1, 40, 152, 240, 22, { badgeAt: 0.55 }); d.angle(2, 40, 152, 74, 0, -33);
+      d.bracket(270, 20, 270, 152, 'Height', 0, -78);
+      break;
+    case 'TWO_POINTS':
+      d.box(236, 12, 14, 146); d.line(34, 100, 234, 100, 'st', 1);
+      d.shot(1, 34, 100, 236, 25, { badgeAt: 0.68 }); d.shot(3, 34, 100, 236, 145, { drawMeter: false, badgeAt: 0.68 });
+      d.angle(2, 34, 100, 84, 0, -20.4); d.angle(4, 34, 100, 112, 0, 12.6);
+      d.bracket(268, 28, 268, 145, 'Between', 4, -72);
+      d.text('Same spot for both shots', 20, 160, { size: 9, left: true });
       break;
   }
   return d.toString(`${tool.title} diagram`);

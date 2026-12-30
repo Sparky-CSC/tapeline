@@ -47,6 +47,17 @@ export const formatArea = (mm2, fmt) =>
 export const formatVolume = (mm3, fmt) =>
   isImperial(fmt.unit) ? `${num(mm3 / MM_PER_FT ** 3, 2)} ft³` : `${num(mm3 / 1e9, 3)} m³`;
 
+/** Degrees above level, like 12.5° or -3°. */
+export const formatAngle = (deg) => `${Number(deg.toFixed(1))}°`;
+
+/** Reads a typed angle: "32.5", "-4°", "12,5 deg". Returns degrees, or null when it isn't an angle under 90. */
+export function parseAngle(text) {
+  const t = String(text).trim().replace(',', '.').replace('−', '-').replace(/\s*(°|deg(rees)?)$/i, '');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  const v = Number(t);
+  return Math.abs(v) < 90 ? v : null;
+}
+
 /** The same length in the other system, shown small under the reading. */
 export function otherSystem(mm, fmt) {
   return isImperial(fmt.unit) ? formatLength(mm, { unit: mm >= 1000 ? 'M' : 'CM', decimals: 3 }) : formatLength(mm, { unit: 'FT_IN', fraction: 16 });

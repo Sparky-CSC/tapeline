@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newMark, hitTest, moveMark, middleLine, markRows, photoFileName, sheetSummary, distToSegment, anchorOf } from '../js/photos.js';
+import { newMark, hitTest, moveMark, middleLine, markRows, photoFileName, sheetSummary, distToSegment, anchorOf, markNumber } from '../js/photos.js';
 import { findLaserDot, PinTracker, objectAt, findPatch, patchAt, toGray } from '../js/live.js';
 
 const fmt = { unit: 'FT_IN', fraction: 16, decimals: 3 };
@@ -54,6 +54,20 @@ test('rows, summary and file name', () => {
   assert.equal(rows[2].value, '');
   assert.equal(sheetSummary(sheet, fmt), `2 measurements: 6' 9 1/4", 3' 0"`);
   assert.equal(photoFileName(sheet), 'Tapeline-photo-Stage-left-flats-2026-12-13.jpg');
+});
+
+test('arrows and notes have no length or number, and stay out of the printed table', () => {
+  const line = { ...newMark('line', { x: 0, y: 0.9 }, { x: 1, y: 0.9 }), mm: 1000 };
+  const arrow = newMark('arrow', { x: 0.2, y: 0.2 }, { x: 0.4, y: 0.4 }, { label: 'Rot here' });
+  const note = newMark('note', { x: 0.7, y: 0.2 }, null, { label: 'Paint' });
+  const second = { ...newMark('pin', { x: 0.5, y: 0.6 }), mm: 500 };
+  const marks = [arrow, line, note, second];
+  assert.deepEqual([markNumber(marks, line), markNumber(marks, second)], [1, 2]);
+  assert.deepEqual(markRows({ marks }, fmt).map((r) => r.n), [1, 2]);
+  assert.equal(note.b, undefined);
+  assert.equal(hitTest(marks, { x: 700, y: 205 }, 1000, 1000).mark, note);
+  assert.equal(hitTest(marks, { x: 300, y: 300 }, 1000, 1000).mark, arrow);
+  assert.equal(hitTest(marks, { x: 400, y: 402 }, 1000, 1000, { selectedId: arrow.id }).part, 'b');
 });
 
 // ---------- live camera ----------

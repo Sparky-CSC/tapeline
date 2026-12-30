@@ -38,6 +38,7 @@
       <div id="reading" class="reading">--</div>
       <div id="reading-2" class="reading-2"></div>
       <div id="reading-meta" class="meta"></div>
+      <button class="btn go shoot" type="button" data-shoot hidden title="Huepar measures can be fired from the phone">Measure from phone</button>
     </div>
     <form id="type-form" class="card row">
       <label class="grow">Type a length
@@ -65,6 +66,73 @@
   <!-- Tools -->
   <section id="tab-tools" class="tab" hidden aria-labelledby="t-tools">
     <div id="tool-picker" class="tool-grid"></div>
+    <div id="layout" class="tab" hidden>
+      <div class="card">
+        <div class="row between">
+          <button id="lo-back" class="btn small" type="button">All tools</button>
+          <h2>Mark out</h2>
+        </div>
+      </div>
+      <div id="lo-setup" class="tab">
+        <div class="seg" role="group" aria-label="How the marks are spaced">
+          <button id="lo-m-even" type="button" aria-pressed="true">Share out a space</button>
+          <button id="lo-m-step" type="button" aria-pressed="false">Every so far</button>
+        </div>
+        <div class="card fields">
+          <p class="muted small">A reading from the measure fills the box outlined in blue. Tap another box to fill that one, or type.</p>
+          <div id="lo-f-even" class="fields">
+            <div class="row wrap">
+              <label class="grow">Space to fill <input id="lo-space" autocomplete="off"></label>
+              <label class="grow">How many <input id="lo-count" type="number" inputmode="numeric" min="1" max="200"></label>
+            </div>
+            <div class="row wrap">
+              <label class="grow">Width of each item <input id="lo-width" autocomplete="off" placeholder="Leave empty for plain marks"></label>
+              <label class="grow" id="lo-points-wrap">Mark each item's <select id="lo-points"><option value="center">Center</option><option value="near">Near edge</option><option value="both">Both edges</option></select></label>
+            </div>
+            <div class="row wrap">
+              <label class="grow">Ends <select id="lo-ends"></select></label>
+              <label class="grow">Space starts this far from the wall <input id="lo-start" autocomplete="off" placeholder="At the wall"></label>
+            </div>
+          </div>
+          <div id="lo-f-step" class="fields" hidden>
+            <div class="row wrap">
+              <label class="grow">A mark every <input id="lo-every" autocomplete="off"></label>
+              <label class="grow">How many <input id="lo-stepcount" type="number" inputmode="numeric" min="1" max="200"></label>
+            </div>
+            <label>First mark from the wall <input id="lo-first" autocomplete="off" placeholder="Same as the spacing"></label>
+          </div>
+          <label>Close enough is within <select id="lo-tol"></select></label>
+        </div>
+        <div class="card">
+          <div id="lo-summary" class="results"></div>
+          <div id="lo-preview"></div>
+          <div class="row wrap lo-actions">
+            <button id="lo-go" class="btn go" type="button">Start marking</button>
+            <button id="lo-print" class="btn" type="button">Print the marks</button>
+          </div>
+          <ol id="lo-marks" class="slots"></ol>
+        </div>
+      </div>
+      <div id="lo-run" class="tab" hidden>
+        <div class="card reading-card">
+          <div id="lo-which" class="meta"></div>
+          <div id="lo-target" class="reading"></div>
+          <div id="lo-guide" class="lo-guide" role="status"></div>
+          <button class="btn shoot" type="button" data-shoot hidden>Measure from phone</button>
+          <button id="lo-next" class="btn" type="button">Marked, next one</button>
+          <div id="lo-drawing"></div>
+          <p class="muted small">Aim at the wall you measure from and slide the measure along the line. The mark goes at the edge the measure reads from (the rear edge unless you changed it).</p>
+        </div>
+        <form id="lo-type" class="card row">
+          <label class="grow">Or type a reading <input id="lo-type-input" inputmode="decimal" autocomplete="off"></label>
+          <button class="btn" type="submit">Check</button>
+        </form>
+        <div class="card">
+          <ol id="lo-list" class="slots"></ol>
+          <button id="lo-edit" class="btn" type="button">Change the plan</button>
+        </div>
+      </div>
+    </div>
     <div id="tool-view" hidden>
       <div class="card">
         <div class="row between">
@@ -76,6 +144,14 @@
       </div>
       <div class="card">
         <ol id="tool-slots" class="slots"></ol>
+        <button class="btn shoot" type="button" data-shoot hidden>Measure from phone</button>
+        <div id="tool-tilt" class="tilt" hidden>
+          <button id="tilt-start" class="btn" type="button">Read the angle with this phone</button>
+          <div id="tilt-live" hidden>
+            <div id="tilt-value" class="reading-2" role="status"></div>
+            <button id="tilt-use" class="btn go" type="button">Use this angle</button>
+          </div>
+        </div>
         <form id="tool-type" class="row">
           <label class="grow"><span id="tool-type-label">Type the next shot</span>
             <input id="tool-type-input" inputmode="decimal" autocomplete="off">
@@ -270,6 +346,7 @@
           <div id="pe-chips" class="chips"></div>
           <div id="pe-tools" class="row wrap" hidden>
             <button id="pe-label" class="btn small" type="button">Label</button>
+            <button id="pe-flip" class="btn small" type="button">Turn around</button>
             <button id="pe-type" class="btn small" type="button">Type length</button>
             <button id="pe-retake" class="btn small" type="button">Retake</button>
             <button id="pe-del" class="btn small danger" type="button">Delete</button>
