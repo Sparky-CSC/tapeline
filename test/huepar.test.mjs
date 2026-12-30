@@ -89,3 +89,19 @@ test('BLM-100R measure blocks (captured from a real BLM-100R)', async () => {
   // The short status frame it also sends still reads as a short frame.
   assert.equal(splitFrames(Uint8Array.from([0xf1, 0x04, 0x00, 0x01, 0x05])).frames[0].kind, 'short');
 });
+
+test('BLM-100R in metres (captured from a real BLM-100R)', () => {
+  const fr = (t) => Uint8Array.from(t.split(' '), (x) => parseInt(x, 16));
+  const read = (t, unit) => readFrame(splitFrames(fr(t)).frames[0], { unit });
+  // Addition mode: 2.999 m + 1.276 m = 4.275 m
+  let m = read('f1 04 04 00 1c 00 00 00 00 00 00 0b b7 00 00 04 fc 00 00 10 b3 03 07 07 47 01 60 23 00 00 00 00 00 85');
+  assert.deepEqual(m.values, [2999, 1276, 4275]);
+  // Single distance, unit known from the settings frame (unit 1 = metres)
+  const s = read('f1 02 02 00 05 4b 05 01 01 00 5b');
+  assert.equal(s.type, 'settings'); assert.equal(s.unit, 1); assert.equal(s.battery, 75); assert.equal(s.mode, 5);
+  m = read('f1 04 04 00 1c 00 00 00 00 00 00 00 00 00 00 00 00 00 00 05 d9 03 03 03 07 01 50 23 00 00 00 00 00 86', s.unit);
+  assert.equal(m.mm, 1497);
+  // Feet + inch frames still read the same with the unit known
+  m = read('f1 04 04 00 1c 00 00 00 00 00 00 00 00 00 00 00 00 00 06 00 0c 00 00 00 04 01 30 a3 00 00 00 00 00 0e', 5);
+  assert.equal(m.mm, 3810); // 12' 6"
+});
