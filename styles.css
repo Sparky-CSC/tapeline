@@ -216,3 +216,25 @@ body.live-open { overflow: hidden; }
 }
 
 .reading-card .shoot { margin-top: 12px; width: 100%; }
+
+/* Tools: Mark out, and the phone as an angle gauge */
+.tool-btn.wide { grid-column: 1 / -1; border-left: 6px solid var(--tape); padding: 14px; }
+.tool-btn.wide strong { font-size: 1.1rem; }
+.tool-btn.wide span { font-size: .9rem; }
+.fields { display: grid; gap: 10px; }
+.fields .muted { margin: 0; }
+input.aim { border-color: var(--line); }
+.lo-actions { margin: 12px 0; }
+.lo-guide { display: grid; gap: 2px; margin: 12px 0; padding: 14px 10px; border-radius: 10px; background: var(--steel); }
+.lo-guide strong { font-size: clamp(1.5rem, 7vw, 2.2rem); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.lo-guide[data-state="on"] { background: var(--good); color: #fff; }
+.lo-guide[data-state="closer"], .lo-guide[data-state="farther"] { background: var(--tape); color: #26292c; }
+#lo-run .btn { width: 100%; }
+#lo-run .slots .btn, #lo-type .btn { width: auto; }
+#lo-run .shoot { margin: 0 0 10px; }
+.tilt { margin: 0 0 10px; }
+.tilt .btn { width: 100%; }
+#tilt-value { margin: 0 0 8px; text-align: center; font-weight: 700; color: var(--ink); }
+#tool-view .shoot { margin: 0 0 10px; width: 100%; }
+.badge.note { background: var(--steel-2); color: var(--ink); }
+.chips .btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
