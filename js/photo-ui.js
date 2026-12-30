@@ -87,6 +87,14 @@ async function onFile() {
   }
 }
 
+/** Keeps a picture as a photo without opening it. Returns its id. The Plans tab uses this for photos of a wall. */
+export async function addPhotoFile(file, { title, project }) {
+  const { image, thumb, w, h } = await prepareImage(file);
+  const sheet = newSheet({ title: title || defaultTitle(), project, w, h });
+  await photoStore.put({ ...sheet, image, thumb });
+  return sheet.id;
+}
+
 const defaultTitle = () => `Photo ${new Date().toLocaleDateString([], { month: 'short', day: 'numeric' })} ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 
 // ---------- the editor ----------

@@ -10,10 +10,11 @@ import { printers, LANGS, VIAS, choosePrinter, sendToPrinter } from './printers.
 import GUIDE from './guide-data.js';
 import { openGuide, autoOpenGuide } from './shop-guide.js';
 import { initPhotos, photoReading, onHistoryShown, openSheet } from './photo-ui.js';
+import { initPlans, planReading, onPlansShown, openPlan } from './plan-ui.js';
 import { initLayout, layoutOpen, layoutReading, openLayout, renderLayout } from './layout-ui.js';
 import { watchTilt, tiltAvailable } from './tilt.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = () => { const s = settings.get(); return { unit: s.unit, decimals: s.decimals, fraction: s.fraction }; };
@@ -85,11 +86,12 @@ function showTab(name) {
   tab = name;
   stopTilt();
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
-  for (const t of ['measure', 'tools', 'history', 'settings']) $(`tab-${t}`).hidden = t !== name;
+  for (const t of ['measure', 'tools', 'plans', 'history', 'settings']) $(`tab-${t}`).hidden = t !== name;
   if (name === 'history') { renderHistory(); onHistoryShown(); }
   if (name === 'settings') { renderSettings(); renderCloud(); }
   if (name === 'history') syncSoon(200);
   if (name === 'tools') renderTool();
+  if (name === 'plans') onPlansShown();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -257,7 +259,7 @@ function onReading(mm, { device = '', typed = false } = {}) {
   }
   if (marking) return;
   showReading(mm, typed ? 'Typed' : device);
-  if (photoReading(mm, { typed, device })) { recent.add({ mm, at: Date.now(), device, typed }); renderRecent(); return; }
+  if (photoReading(mm, { typed, device }) || planReading(mm, { typed, device })) { recent.add({ mm, at: Date.now(), device, typed }); renderRecent(); return; }
   if (tab === 'tools' && bench.tool) { benchAdd(mm, typed); return; }
   recent.add({ mm, at: Date.now(), device, typed });
   if (s.autoSave) { history.add({ tool: 'DISTANCE', inputs: [mm], typed: [typed], project: s.currentProject, device }); if (s.currentProject) syncSoon(); }
@@ -478,7 +480,7 @@ function renderHistory() {
         ${e.note ? `<div class="line">${esc(e.note)}</div>` : ''}
         <div class="when">${esc(meta)}</div>
       </div>
-      ${sel.on ? '' : `<div class="actions"><button class="star" type="button" data-star="${e.id}" aria-pressed="${!!e.starred}" aria-label="Star">★</button>${e.photo ? `<button class="btn small" type="button" data-photo="${e.photo}">Photo</button>` : ''}<button class="btn small" type="button" data-print="${e.id}">Print</button><button class="btn small" type="button" data-edit="${e.id}">Edit</button></div>`}
+      ${sel.on ? '' : `<div class="actions"><button class="star" type="button" data-star="${e.id}" aria-pressed="${!!e.starred}" aria-label="Star">★</button>${e.photo ? `<button class="btn small" type="button" data-photo="${e.photo}">Photo</button>` : ''}${e.plan ? `<button class="btn small" type="button" data-plan="${e.plan}">Plan</button>` : ''}<button class="btn small" type="button" data-print="${e.id}">Print</button><button class="btn small" type="button" data-edit="${e.id}">Edit</button></div>`}
     </li>`;
   }).join('');
   $('h-list').querySelectorAll('[data-check]').forEach((c) => c.addEventListener('change', () => {
@@ -490,6 +492,7 @@ function renderHistory() {
     history.update(b.dataset.star, { starred: !e?.starred, dirty: !!e?.shared }); renderHistory(); syncSoon();
   }));
   $('h-list').querySelectorAll('[data-photo]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.photo)));
+  $('h-list').querySelectorAll('[data-plan]').forEach((b) => b.addEventListener('click', () => openPlan(b.dataset.plan)));
   $('h-list').querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editEntry(b.dataset.edit)));
   $('h-list').querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => {
     const e = history.list().find((x) => x.id === b.dataset.print);
@@ -936,10 +939,12 @@ function start() {
   renderProjects();
   renderToolPicker();
   renderRecent();
-  initPhotos({
+  const shared = {
     settings, history, recent, fmt, toast, ask, when, syncSoon, renderHistory, renderProjects, setEntryProject, printRaw, showTab,
     tab: () => tab, deviceName: () => deviceName, connected: () => laser.state === 'connected',
-  });
+  };
+  initPhotos(shared);
+  initPlans(shared);
   initLayout({ settings, fmt, toast, ask, openPrint, renderTools: renderTool });
   syncDeviceUnit();
   checkPairingLink();
